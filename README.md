@@ -182,8 +182,10 @@ um mercado e aceita mais de um símbolo.
 
 - Em `read`, passe `--after` com o último `cursor` devolvido para avançar a
   página. `--start` e `--end` filtram a hora UTC de recebimento.
-  Use `--as-of` com um horário ISO 8601 com fuso para leitura causal.
-  A leitura sem corte temporal destina-se à auditoria de entregas.
+  Use `--as-of` com um horário ISO 8601 com fuso em consultas de auditoria.
+  Conflitos tardios podem alterar cortes anteriores de trades e candles Spot.
+  O uso confirmatório dessas séries está bloqueado até a correção.
+  [Auditoria 1.6](docs/reviews/phase1.6-market-data.md)
 - `book-status` consulta o estado atual e só mostra preços se a última
   atualização estiver sincronizada, qualificada, persistida e dentro
   de `--max-age`. A consulta histórica `read` expõe snapshots, deltas
@@ -194,14 +196,14 @@ um mercado e aceita mais de um símbolo.
   `--trade-repair-seconds` configura a verificação das lacunas via REST.
   `--metrics-seconds` configura a frequência dos snapshots operacionais.
   A coleta roda até Ctrl+C ao omitir `--seconds`.
-- Para a auditoria dos candles Spot anteriores à sincronização, use o banco
-  original. Os timestamps e revisões são preservados. A qualidade
+- Para a auditoria dos candles Spot anteriores à sincronização, use uma cópia
+  do banco original após conferir o hash. Os timestamps e revisões são preservados. A qualidade
   `inconsistent_order` identifica conclusões incompatíveis com o fechamento
   da barra, o recebimento ou a publicação.
 
 ```powershell
-.\.venv\Scripts\python.exe -m quantcore.market_data.microstructure audit-spot-candles --db data/market-soak.sqlite3 --symbol BTC/USDT --timeframe 1m --limit 1000
-.\.venv\Scripts\python.exe -m quantcore.market_data.microstructure audit-spot-candles --db data/market-soak.sqlite3 --symbol BTC/USDT --timeframe 1m --archive-after 0
+.\.venv\Scripts\python.exe -m quantcore.market_data.microstructure audit-spot-candles --db .artifacts/audit-1.6/market-soak.sqlite3 --symbol BTC/USDT --timeframe 1m --limit 1000
+.\.venv\Scripts\python.exe -m quantcore.market_data.microstructure audit-spot-candles --db .artifacts/audit-1.6/market-soak.sqlite3 --symbol BTC/USDT --timeframe 1m --archive-after 0
 .\.venv\Scripts\python.exe -m quantcore.market_data.futures read --db futures.sqlite --symbol BTCUSDT --as-of 2026-11-30T14:00:00Z
 ```
 

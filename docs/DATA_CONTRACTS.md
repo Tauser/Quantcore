@@ -243,17 +243,20 @@ Timestamps indisponíveis permanecem nulos. `committed_at` é medido após
 o commit do dado, com relógio saudável e a geração de relógio esperada.
 Um book confirmável exige uma cadeia íntegra e qualificada desde o snapshot.
 O cursor da microestrutura ordena inserções. Cortes de disponibilidade usam
-`committed_at`, e conflitos conhecidos de uma identidade ficam em quarentena.
+`committed_at`, e conflitos registrados de uma identidade ficam em quarentena.
 Dados provisórios, inconsistentes e não qualificados ficam acessíveis para
 auditoria. Uma observação originalmente não qualificada permanece preservada
 mesmo quando a mesma identidade ganha uma entrega qualificada.
 
 Spot e USD‑M mantêm a disponibilidade pré-commit do respectivo contrato.
 A Fase 1.5 acrescenta evidência efetiva separada. Bases antigas sem evidência
-de commit ficam excluídas das consultas confirmatórias. Em Spot, o modo
-causal consulta a revisão corrente e exclui conflitos conhecidos. O modo
-auditoria também pode ler revisões finais substituídas. Essa distinção
-preserva as horas registradas antes da sincronização.
+de commit ficam excluídas das consultas confirmatórias. A consulta Spot
+usa a revisão corrente e exclui todos os conflitos registrados, mesmo após
+o corte solicitado. A consulta de trades de microestrutura tem a mesma
+restrição temporal nos conflitos. O modo auditoria também lê revisões finais
+Spot substituídas. O consumo confirmatório dessas séries está bloqueado.
+O gate 1.6 qualificou apenas dois snapshots de candles finais USD‑M para
+o smoke da F2.1. [Auditoria e critérios](reviews/phase1.6-market-data.md)
 
 ### Estatísticas OHLCV
 

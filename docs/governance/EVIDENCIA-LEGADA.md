@@ -1,5 +1,8 @@
 # Evidência da Fase 1.3 — arquivos originais
 
+A auditoria 1.6 confirmou as 68 ocorrências na cópia de trabalho e
+preservou os hashes dos originais. [Execução](../reviews/phase1.6-market-data.md)
+
 O usuário enviou os arquivos `market-soak.sqlite3` e `market-soak.jsonl` nesta conversa. Na preparação do pacote, o SQLite original foi aberto somente para leitura (`mode=ro&immutable=1`), com `PRAGMA integrity_check = ok`, 7.408 linhas na tabela `candles` e 68 candles finais com `available_at` anterior a `end_time` (comparação SQLite julianday dos campos JSON). A consulta não altera o banco. Não reproduzimos aqui todo o teste de uma hora nem verificamos de novo todos os indicadores relatados.
 
 | Arquivo | Bytes | SHA-256 |

@@ -244,13 +244,26 @@ def test_v3_migration_is_additive_and_confirmatory_query_fails_closed(tmp_path):
             "data": {"kind": "mark_price", "price": "21"},
         }
     )
-    assert store.write_futures([conflict], release=lambda: conflict_at) == 1
+
+    def interrupted_release():
+        raise RuntimeError("interrupted before recording release")
+
+    with pytest.raises(RuntimeError, match="interrupted before recording release"):
+        store.write_futures([conflict], release=interrupted_release)
+    reopened = SQLiteFuturesStore(db)
+    assert reopened.confirmable_as_of(BTC.symbol, conflict_at) == (
+        row.model_copy(update={"committed_at": committed}),
+    )
+    released_conflict_at = conflict_at + MILLISECOND
+    assert reopened.write_futures([conflict], release=lambda: released_conflict_at) == 0
     assert store.confirmable_as_of(BTC.symbol, committed) == (
         row.model_copy(update={"committed_at": committed}),
     )
-    assert store.confirmable_as_of(BTC.symbol, conflict_at) == ()
+    assert store.confirmable_as_of(BTC.symbol, conflict_at) == (
+        row.model_copy(update={"committed_at": committed}),
+    )
+    assert store.confirmable_as_of(BTC.symbol, released_conflict_at) == ()
 
-    reopened = SQLiteFuturesStore(db)
     assert reopened.write_futures([row]) == 0
     SQLiteCandleStore(db)
     with closing(sqlite3.connect(db)) as conn:
