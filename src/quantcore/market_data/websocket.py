@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
-from quantcore.domain.ohlcv import NonnegativeVolume, OHLCVCandleV2, PositivePrice
+from quantcore.domain.ohlcv import CandleSeries, NonnegativeVolume, OHLCVCandleV2, PositivePrice
 from quantcore.market_data.binance import BinanceDataError, SpotInterval, SpotSymbol, _utc_ms
 
 STREAM_URL = "wss://data-stream.binance.vision/stream"
@@ -32,7 +32,7 @@ class KlineStream:
         return f"{self.symbol.source_symbol.lower()}@kline_{self.interval.name}"
 
     @property
-    def series(self) -> tuple[str, str, str, str]:
+    def series(self) -> CandleSeries:
         canonical = self.symbol.canonical_symbol
         assert canonical is not None
         return "binance", "spot", canonical, self.interval.name
@@ -117,6 +117,8 @@ class ReceivedKline:
     opening: datetime
     end: datetime
     kline: _Kline
+    clock_generation: int = 0
+    received_tick: float = 0
 
     def observation(self, available_at: datetime) -> OHLCVCandleV2:
         venue, market, symbol, timeframe = self.stream.series

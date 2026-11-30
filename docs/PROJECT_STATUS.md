@@ -8,8 +8,9 @@ no máximo e profundidade um. Os 19 perfis foram preservados. Estado compacto e
 validação da entrega mais recente: [SESSION_HANDOFF.md](../SESSION_HANDOFF.md).
 
 Fase 0 implementada e validada localmente com as limitações operacionais abaixo.
-Fases 1.1 e 1.2 implementadas e validadas com Binance Spot público. Os próximos
-incrementos da Fase 1 e as fases 2–9 estão planejados.
+Fases 1.1 a 1.3 implementadas e verificadas com Binance Spot público. A Fase 1.3
+tem validação local de carga e recuperação, com operação prolongada e WAL em
+runtime corrigido ainda pendentes. Os incrementos seguintes estão planejados.
 
 ## Entregas
 
@@ -119,3 +120,62 @@ Os incrementos seguintes aguardam autorização. [Backlog](BACKLOG.md)
   a conexão ativa. REST reconstrói finais com carência padrão de 30 segundos,
   sujeita à publicação da Binance. Limites locais cobrem o processo.
   O banco mantém a observação corrente e divergências auditadas.
+
+## Fase 1.3 — Market Data Reliability
+
+- Sondagem independente de `/api/v3/time`, RTT monotônico por tentativa,
+  estimativa com incerteza, limites configuráveis e bloqueio temporal.
+  O snapshot por série distingue evento, recepção, processamento e
+  observação pós-commit. Silêncio, conflitos e gaps afetam a saúde da série.
+  [Contrato operacional](DATA_CONTRACTS.md#status-operacional-da-coleta-spot)
+- Cinco amostras às 08:05 UTC mostraram a Binance aproximadamente 10,425 s à
+  frente da recepção local. `w32tm /query /status` retornou fonte
+  `Local CMOS Clock`, estado não sincronizado e última sincronização
+  bem-sucedida não especificada. Isso é compatível com um relógio local atrasado.
+  Na execução final, o RTT de 278,11 ms produziu offset estimado de +10.563,06 ms
+  com incerteza de ±140,06 ms. O relógio ficou degradado pelo limiar de aviso.
+- SQLite v3 preserva OHLCV v1/v2 e acrescenta índices para último final e
+  conflitos por série. `EXPLAIN QUERY PLAN` antes da mudança usou a chave
+  primária; a consulta final usa `candles_latest_final`. Em rollback
+  DELETE, um leitor com transação aberta reteve o commit de um escritor.
+  A suíte confirmou que o escritor conclui após a liberação do leitor.
+  O subprocesso interrompido preservou commits anteriores, descartou a
+  transação incompleta e reabriu com o gap e o checkpoint originais.
+  [ADR 0004](adr/0004-market-data-reliability.md)
+- `.\.venv\Scripts\python.exe scripts/check.py` passou no Python 3.14.4 com
+  **158 testes**, Ruff lint e formatação, mypy, pip check, 19 perfis e oito
+  referências de skills. Inclui salto com evento enfileirado, séries
+  silenciosas, falha temporária de escrita, retomada com gap, desconexões
+  sucessivas e migrações de banco.
+- `.\.venv\Scripts\python.exe scripts/smoke_binance_stream.py` passou às
+  08:14 UTC com BTC/USDT e ETH/USDT em 1s e 1m. Cada série 1s reteve
+  42 finais REST e 50 WebSocket. Cada série 1m reteve três finais REST
+  e um WebSocket. O banco reabriu com 192 chaves finais, `integrity_check`
+  em `ok`, sem falhas de persistência, gaps registrados ou conflitos.
+  `scripts/smoke_binance.py` também passou e preservou cinco finais REST
+  após replay, com zero lacunas.
+- A CLI pública com BTC/USDT, 1s e `--duration 7` encerrou normalmente.
+  Emitiu três snapshots, registrou sete escritas e terminou com fila vazia.
+
+### Carga sintética medida
+
+`.\.venv\Scripts\python.exe tests/benchmark_market_data.py` passou com 40
+rodadas em cada cenário, em Windows 11, AMD Family 25 Model 97 com 24 CPUs
+lógicas, Python 3.14.4 e SQLite 3.50.4 em DELETE/EXTRA. O tempo inclui o
+coletor e a persistência em arquivo temporário. A latência vai da entrega
+do frame simulado ao retorno do commit. Em todos os cenários a fila chegou
+ao limite de 64 e drenou para zero, com commits para todos os eventos.
+
+| Séries | Eventos | Eventos/s | p50 (ms) | p95 (ms) | p99 (ms) | RSS máx. amostrado (MiB) | CPU (% de um núcleo) | SQLite (bytes) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 400 | 2.647,0 | 42,58 | 48,81 | 50,60 | 58,72 | 72,4 | 389.120 |
+| 25 | 1.000 | 1.969,5 | 65,22 | 99,85 | 101,41 | 59,20 | 64,6 | 901.120 |
+| 50 | 2.000 | 2.693,3 | 29,06 | 127,37 | 129,62 | 59,87 | 75,7 | 1.761.280 |
+| 100 | 4.000 | 1.907,6 | 61,19 | 109,15 | 120,69 | 60,88 | 73,0 | 3.489.792 |
+
+O banco de 4.000 linhas usou cerca de 872 bytes por final com índices, o que
+projeta aproximadamente 1,20 MiB/dia por série de 1m ou 71,89 MiB/dia por
+série de 1s sob o mesmo perfil. Tamanho dos payloads, reutilização de páginas,
+conflitos retidos e arquivos de journal variam em produção. A amostra mede
+rajadas locais curtas. Operação prolongada, capacidade em rede e desempenho
+com WAL corrigido permanecem por medir. [Comandos e critérios](../README.md#verificar-estabilidade-e-recuperação)

@@ -36,7 +36,7 @@ Trades, order book e métricas de derivativos exigirão contratos próprios.
 
 A Fase 1.2 usa `schema_version = "2"` onde registra a cronologia de processamento.
 Mantém os campos, a chave lógica, Decimal exato e a janela semiaberta do v1.
-O SQLite v2 lê ambas as versões. A migração transacional mantém os JSON
+O SQLite lê ambas as versões. A migração transacional mantém os JSON
 existentes. `read_series(..., start=..., end=..., limit=...)` filtra pela
 abertura em `[start, end)`, em ordem crescente, com limite aplicado pelo SQLite.
 Use os argumentos de período e limite para consultar séries extensas.
@@ -49,10 +49,9 @@ Use os argumentos de período e limite para consultar séries extensas.
 | `available_at` | Horário local em que a entrega sai da fila para processamento ou em que a página REST está pronta para processamento. Em SQLite, a observação fica visível após o commit. |
 | `is_final` | No WebSocket vem exclusivamente de `k.x`. Na recuperação REST, é inferido depois de uma carência de 30 s por padrão, usando o menor relógio observado como base. O REST pode publicar dados com atraso maior. |
 
-O coletor informa `exchange_minus_local_ms` da amostra de `/api/v3/time` e
-`latency_ms` como recebimento local menos timestamp do evento. A latência
-observada inclui defasagem dos relógios e pode ser negativa. A amostra de
-relógio inclui o tempo de trânsito. Os horários persistidos são os observados.
+O coletor mede o atraso bruto como recebimento local menos timestamp do evento.
+Esse valor inclui a defasagem dos relógios e pode ser negativo. Os horários
+persistidos são os observados.
 
 ### Reconciliação e cobertura
 
@@ -80,6 +79,38 @@ WebSocket e campos reservados ficam fora da persistência. Uma extensão futura
 de microestrutura deve versionar unidades, contagens, IDs de origem e
 disponibilidade, com testes de reconciliação antes do primeiro consumidor.
 [ADR 0003](adr/0003-binance-spot-streaming.md)
+
+## Status operacional da coleta Spot
+
+`OperationalStatus` em `quantcore.market_data.operational` é o snapshot tipado
+do processo. O coletor publica `binance_stream_metrics` em JSON e conserva o
+snapshot mais recente em `last_status`. A identidade de `SeriesStatus` é a
+tupla `(venue, market, symbol, timeframe)`.
+
+| Campo ou grupo | Semântica |
+| --- | --- |
+| `clock.sample` | Timestamps UTC observados da Binance e da recepção local, RTT monocônico da tentativa HTTP bem-sucedida, offset estimado e incerteza. A estimativa é `exchange_at − received_at + RTT/2`. A incerteza é `RTT/2 + 1 ms`, condicionada ao relógio estável durante a medição e ao timestamp ser produzido dentro da requisição. O RTT inclui o trânsito, o servidor e o cliente HTTP, excluindo a espera pelo rate limiter e tentativas anteriores. |
+| `clock.health` | `healthy`, `degraded` ou `inconsistent`. Os valores padrão são sondagem e timeout de 5 s, aviso de 1.000 ms, limite absoluto de 30.000 ms, incerteza aceitável de 1.000 ms e limiar de salto local de 1.000 ms. O limite inclui a incerteza. Após três intervalos sem amostra válida, a ingestão fica bloqueada. |
+| `last_event_at`, `last_received_at` | Evento da exchange e recepção local da última entrega WebSocket normalizada, ainda que recusada pela política temporal. A idade da recepção usa tempo monotônico. |
+| `last_processed_at` | Instante local observado no início da normalização para escrita, consistente com o campo legado `available_at` de OHLCV v2. Pode preceder uma falha de gravação. |
+| `last_persisted_at`, `last_effectively_available_at` | Observação local após retorno bem-sucedido do commit que inseriu ou atualizou uma linha. A visibilidade efetiva começa no commit SQLite e a primeira observação pós-commit é um limite superior. Ambos ficam ausentes quando o processo ainda não tem evidência pós-commit ou detecta salto durante aquela gravação. |
+| `latest_final_open`, `checkpoint` | Abertura do último candle final persistido e próxima abertura a verificar. Comprimentos de intervalo podem ser usados para calcular o fim exclusivo. |
+| `pending_gap_ranges`, `conflict_records` | Contagem de faixas ainda registradas e de divergências deduplicadas por série. Os contadores de dados ausentes ficam `null` se a consulta ao banco falhar. |
+| `health` | `initializing`, `healthy`, `degraded`, `recovering`, `unavailable` ou `stopped`. Uma conexão ativa pode carregar séries silenciosas. Com o padrão de 10 s sem entrega a série fica indisponível. Conflitos ou gaps pendentes impedem o estado saudável. |
+| Métricas do processo | Contadores cumulativos de eventos, escritas que alteraram linhas, rejeições, reconexões, erros, lacunas e conflitos. Taxas e CPU por núcleo usam a janela monotônica entre snapshots. Latências são a última amostra monotônica de recepção até processamento e de tentativa bem-sucedida de persistência. RSS em bytes depende de suporte da plataforma. A fila da aplicação expõe capacidade, profundidade e pico. O tamanho SQLite inclui o arquivo principal e WAL quando presente. |
+
+O offset só orienta o teste de plausibilidade de eventos brutos quando a
+incerteza é aceitável. No início, antes da primeira amostra, o coletor aceita
+eventos até 2 s à frente da recepção. Após salto, extrapolação acima do limite
+ou perda prolongada da amostra, o coletor descarta entregas inconsistentes
+sem gravá-las e aguarda nova medição. Entregas enfileiradas antes de um salto
+perdem validade. A recuperação verifica finais usando o menor relógio
+observado menos a carência REST e conserva lacunas até confirmação. O relógio
+da exchange na sondagem orienta a próxima tentativa de reparar lacunas. Séries com
+divergências históricas ficam degradadas até haver uma política de resolução.
+Os horários pós-commit e a última recepção são observações do processo ativo.
+Depois de reiniciar, finais, checkpoint, lacunas e conflitos vêm do SQLite.
+[ADR 0004](adr/0004-market-data-reliability.md)
 
 ## Requisitos para contratos futuros
 
