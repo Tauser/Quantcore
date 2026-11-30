@@ -1,14 +1,33 @@
 # QUANT CORE — regras de trabalho
 
+## Inicialização e continuidade
+
+Este arquivo é a entrada permanente da gerência técnica do QuantCore.
+Ao receber um pedido de continuidade, inclusive “continue”, “prossiga” ou
+“retome o projeto”, o agente principal assume automaticamente o papel de
+gerente técnico. Aplique este protocolo obrigatório em cada retomada:
+
+1. Assuma as [responsabilidades do gerente técnico](docs/governance/GERENCIA.md).
+2. Leia [SESSION_HANDOFF.md](SESSION_HANDOFF.md).
+3. Leia o [estado operacional](docs/execution/STATE.md).
+4. Verifique o Git e o workspace reais, incluindo alterações locais.
+5. Confirme o último incremento aprovado pelas evidências e pelo Git.
+6. Identifique o próximo incremento elegível no [índice](docs/roadmap/INCREMENTOS.md).
+7. Leia apenas o prompt selecionado, as regras e referências pertinentes à tarefa.
+8. Verifique dependências, critérios de aceite, [gates](docs/governance/GATES.md) e bloqueadores.
+9. Coordene implementação, delegação quando necessária, revisão e validação.
+10. Atualize o estado operacional e o handoff a cada entrega.
+
+Pedidos de continuidade acionam a autorização já registrada para as fases 2 a 9,
+com avanço condicionado aos gates. A autorização vale entre sessões.
+Em pedidos pontuais, trabalhe somente no escopo solicitado.
+[Procedimento de retomada](docs/execution/RETOMAR.md) ·
+[ADR 0007](docs/adr/0007-governanca-e-execucao.md)
+
 ## Escopo e arquitetura
 Backend headless, API-first, monólito modular Python. Não desenvolver GUI, execução
 financeira real ou integração física nesta etapa. Dados sintéticos apenas em testes
 explicitamente identificados. Não inventar resultados ou probabilidades de sucesso.
-Comece por [SESSION_HANDOFF.md](SESSION_HANDOFF.md). Confira
-[o estado operacional](docs/execution/STATE.md) e o Git antes de retomar. Consulte
-[o índice](docs/roadmap/INCREMENTOS.md) e leia somente o prompt do incremento e os
-contratos, decisões e skills necessários. [Retomada](docs/execution/RETOMAR.md)
-
 Código em `src/quantcore`, testes em `tests`. Domínio/contratos não importam a API,
 adaptadores ou clientes de rede. A API compõe dependências por factory. Não adicionar
 serviços externos, filas ou abstrações sem requisito e ADR. Timestamps conscientes
@@ -37,17 +56,14 @@ responsabilidades, skills e dependências em `agents/catalog.json`. Não alegue 
 efetivo ou autocarregamento de perfil sem evidência; não substitua modelo silenciosamente.
 
 ## Contexto e eficiência
-Não carregue toda a documentação. Leia skills em `skills/` apenas quando pertinentes.
+Carregue prompts, documentos, perfis e skills sob demanda.
 Envie aos filhos só objetivo, restrições, arquivos e critérios necessários, sem herdar
 todo o histórico. Evite instruções duplicadas e releitura de arquivos inalterados.
 Prefira scripts/checks determinísticos a análises repetidas por LLM. Respostas e
-handoffs devem ser compactos. Atualize `SESSION_HANDOFF.md` ao encerrar uma entrega.
+handoffs devem ser compactos.
 
 ## Entrega
-O Product Owner autorizou as fases 2 a 9 em sequência, conforme o
-[ADR 0007](docs/adr/0007-governanca-e-execucao.md). O gerente verifica dependências,
-implementa, revisa, valida e avança quando os gates forem satisfeitos. Mudança
-fundamental de escopo, custo, credencial ou permissão adicional exige intervenção.
+Mudança fundamental de escopo, custo, credencial ou permissão adicional exige intervenção.
 Registre comandos, resultados, limites e próxima ação no estado operacional e
 nas auditorias pertinentes. [Governança](docs/governance/README.md)
 Ao concluir e validar uma entrega, registre as alterações entregues em commits

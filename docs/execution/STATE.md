@@ -11,6 +11,11 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
   perfis e oito skills aprovados. [Auditoria](../reviews/manager-pack-migration.md)
 - **Branch atual** `codex/quantitative-foundation`, a partir do checkpoint
   `ccd756a` da branch de microestrutura, confirmado no origin.
+- **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
+  validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
+  pontual restrito à documentação. Conferidos os dez passos e 54 referências
+  e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
+  pip check e validação estática de 19 perfis e oito skills. F2.2 segue planejada.
 - **Próxima ação** Executar [2.2 — Technical Indicators](../roadmap/prompts/02.2-technical-indicators.md).
   Usar os contratos e a janela da F2.1, com dados elegíveis conforme 1.6.
 - **Gate 1.6** Verificado para transição restrita. Confirmados 68 candles

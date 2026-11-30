@@ -13,7 +13,7 @@
 | Plano diretor, resultados por fase e prioridades | [Plano diretor](../roadmap/MASTER_PLAN.md), [roadmap](../roadmap/ROADMAP.md) e [backlog](../roadmap/BACKLOG.md) |
 | Sequência, dependências e especificação de cada incremento | [Índice de incrementos](../roadmap/INCREMENTOS.md) |
 | Estado operacional, gates executados, bloqueios e próxima ação | [Estado da execução](../execution/STATE.md) |
-| Entrada de sessão e procedimento de retomada | [Handoff](../../SESSION_HANDOFF.md) e [retomada](../execution/RETOMAR.md) |
+| Entrada permanente, resumo de sessão e procedimento detalhado | [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade), [handoff](../../SESSION_HANDOFF.md) e [retomada](../execution/RETOMAR.md) |
 | Auditorias e achados | [Revisões](../reviews/) |
 | Histórico técnico e evidências anteriores | [Entregas](../PROJECT_STATUS.md), [validação](../VALIDATION.md) e [evidência legada](EVIDENCIA-LEGADA.md) |
 | Modelos de documentos | [Templates](../templates/) |

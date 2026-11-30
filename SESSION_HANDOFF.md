@@ -10,5 +10,8 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 - F2.1 verificada na branch `codex/quantitative-foundation`. O gate passou
   com 320 testes e o smoke confirmou 110 médias com dados reais. O próximo
   incremento elegível é 2.2. [Auditoria](docs/reviews/phase2.1-quantitative-foundation.md)
+- [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
+  Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
+  escopo indicado.
 - Próxima ação registrada no [estado da execução](docs/execution/STATE.md).
   Use o [procedimento de retomada](docs/execution/RETOMAR.md).
