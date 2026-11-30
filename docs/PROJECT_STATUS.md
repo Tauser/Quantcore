@@ -255,3 +255,92 @@ fixtures sintéticas. Candles finais em janelas perdidas podem ser solicitados
 pela CLI histórica. Eventos de liquidação são amostras da publicação e a
 ausência de evento recebido não confirma ausência de liquidações.
 [Contrato de derivativos](DATA_CONTRACTS.md#derivativos-binance-usdm-v1)
+
+
+## Fase 1.5 — Microestrutura e fundação de dados
+
+A `main` recebeu por fast-forward a Fase 1.4 auditada em
+`aa36d77750fef84ae7b682834157fc491a7fc1cf`. A Fase 1.5 está em
+`codex/market-microstructure`.
+[ADR 0006](adr/0006-binance-microstructure.md) ·
+[Contratos](DATA_CONTRACTS.md#microestrutura-binance-v1) ·
+[CLI](../README.md#coletar-e-consultar-microestrutura-binance)
+
+### Gate offline
+
+`scripts/check.py` no venv retornou código 0 em Windows com Python 3.14.4.
+Aprovados 196 testes, Ruff, Ruff format, mypy, pip check, 19 perfis e oito
+referências de skills. Os testes sintéticos cobrem gaps e reinício de book,
+backpressure, deduplicação e reparo dos intervalos de trades, conflitos,
+corte pós-commit, revisões legadas, retries de SQLite, polling repetido e
+recuperação de candles USD‑M com checkpoint e lacunas persistidas.
+
+### Benchmark sintético
+
+`tests/benchmark_microstructure.py --events 12000 --batch 256 --queue 1024 --repeats 3`.
+Três bancos novos, parsing de frames sintéticos de trades individuais Spot,
+fila limitada, commit dos dados e registro pós-commit. Windows, AMD64 Family
+25 Model 97 com 24 CPUs lógicas, Python 3.14.4 e SQLite 3.50.4 em DELETE/EXTRA.
+
+| Execução | Eventos/s | Escrita p50/p95/p99 (ms por lote) | Fila p95 (ms) | RSS máx. amostrado (MiB) | CPU de um núcleo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 755,51 | 308,16 / 475,88 / 671,69 | 1.806,91 | 51,42 | 5,71% |
+| 2 | 793,83 | 281,89 / 457,29 / 743,92 | 1.811,73 | 54,41 | 6,31% |
+| 3 | 788,44 | 287,72 / 466,15 / 728,88 | 1.822,43 | 54,70 | 5,65% |
+
+Os três bancos tinham 12.083.200 bytes, 12.000 linhas persistidas e
+`integrity_check = ok`. Cada rodada chegou a 1024 entradas de fila e
+suspendeu o produtor 43 vezes. O tamanho observado nesse cenário equivale a
+cerca de 1.007 bytes por trade, ou 8,7 GB/dia a 100 trades persistidos por
+segundo de forma sustentada. Snapshots, deltas e variantes de qualidade têm
+outros tamanhos. Não há expiração automática nem projeção de capacidade
+para uso sustentado com base nesses resultados.
+
+### Smokes públicos
+
+Execuções em 2026-11-30 com BTCUSDT e ETHUSDT, sem autenticação. Os
+comandos `microstructure collect` rodaram por 40 segundos em cada mercado,
+com 1000 níveis por snapshot e fila de 4096 entregas por stream.
+
+| Mercado | Trades individuais | Agregados | Snapshots REST | Deltas aplicados | Pico da fila | RSS máx. amostrado | Tamanho SQLite |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Spot | 4.779 | 2.538 | 2 | 542 | 378 | 85,42 MiB | 9.756.672 bytes |
+| USD‑M | 12.227 | 5.454 | 2 | 650 | 750 | 104,95 MiB | 26.124.288 bytes |
+
+Os quatro books sincronizaram e gravaram a transição para desconectado no
+fim. Os smokes finais tiveram zero falhas de escrita, reconexões e
+saturações. Picos amostrados de persistência de 450,29 e 604,75 linhas/s e
+CPU de 5,78% e 13,59% de um núcleo, respectivamente. O smoke inicial
+observou contenção em DELETE/EXTRA e saturação Spot. A versão final serializa
+as escritas por coletor, agrupa entregas e drena trades aceitos ao encerrar.
+Os resultados refletem as janelas observadas.
+
+O Spot fechou a amostra com dois intervalos pendentes de IDs, envolvendo
+três IDs individuais e dois agregados. USD‑M fechou com quatro intervalos
+individuais e um agregado. O polling público individual USD‑M amostra a
+janela recente. O intervalo numérico de uma lacuna indica cobertura a
+investigar. Ele não comprova que cada ID corresponde a um trade publicado.
+
+`futures stream --seconds 75 --funding-seconds 60 --metrics-seconds 15`
+recebeu 644 frames e 40 observações REST, com 970 inserções durante a coleta.
+A repetição da janela de funding resultou em seis duplicações. Persistiu 6
+taxas aplicadas, 6 amostras de open interest, 6 por população long/short,
+4 finais via REST, dois checkpoints e 16 liquidações observadas. A fila
+chegou a 20/256, com zero falhas de persistência, lacunas de candles ou
+reconexões. As três bases dos smokes finais retornaram `integrity_check = ok`
+e os comandos encerraram com código 0.
+
+Os bancos e logs locais ficam em `.artifacts/phase15-{spot,usdm,futures}-release.*`.
+A evidência de falhas e reparo forçados vem dos testes sintéticos.
+A versão da Binance consultada e as regras dos protocolos estão no
+[ADR 0006](adr/0006-binance-microstructure.md).
+
+### Pendências operacionais
+
+O arquivo local `market-soak.jsonl` contém os 671 snapshots operacionais
+externos. O banco com os candles individuais da Fase 1.3 não estava no
+workspace. As 68 anomalias seguem como contagem externa até a auditoria
+com o banco original por `audit-spot-candles`. O teste sintético valida o
+mesmo tipo de inconsistência e a preservação do registro ao substituir
+sua revisão. Mantêm-se pendentes a validação WAL em runtime corrigido e
+a medição prolongada de memória, capacidade das filas e crescimento.

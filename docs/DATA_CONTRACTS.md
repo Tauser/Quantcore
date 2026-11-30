@@ -191,3 +191,75 @@ global. Eventos indistinguíveis pelo payload podem compartilhar uma identidade.
 A migração aditiva `futures_schema=1` cria `futures_series_v1` e
 `futures_liquidations_v1` dentro do SQLite v3.
 [ADR 0005](adr/0005-binance-usdm-futures.md)
+
+
+## Microestrutura Binance v1
+
+Uma observação identifica exchange, mercado, símbolo, ativo base e ativo de
+cotação. Preço representa cotação por unidade do ativo base e quantidade
+representa unidades do ativo base nos mercados cobertos. Volume em cotação e
+quantidade sem operações RPI aparecem quando publicados. Campos financeiros
+são Decimal exato e saem como texto JSON. IDs inteiros são específicos da série.
+
+| Registro | Identidade e semântica |
+| --- | --- |
+| Trade individual | `trade_id`, preço, quantidade, execução e `buyer_is_maker`. Comprador maker implica agressor vendedor. Comprador taker implica agressor comprador. |
+| Trade agregado | `aggregate_trade_id`, primeiro e último trade ID, preço, quantidade e execução. Spot agrega preenchimentos do mesmo agressor, preço e instante. USD‑M agrega negócios com o mesmo preço e lado tomador em 100 ms. |
+| Snapshot | Geração, `lastUpdateId`, limite e níveis com preço e quantidade positiva. |
+| Delta | Geração e intervalo `U..u`. USD‑M inclui `pu`. Quantidade absoluta zero remove o nível. |
+| Estado do book | Geração, estado, último ID e melhores níveis quando sincronizado. O spread observado é ask menos bid. Estados inválidos, em inicialização e desconectados carregam o motivo. |
+
+Os trades Spot individuais usam `trade` no WebSocket, `trades` para amostras
+REST recentes e `historicalTrades` para recuperação pública por ID onde o
+endpoint responde. Os dois mercados usam `aggTrade` e `aggTrades` para
+agregados. USD‑M usa o endpoint público de negócios recentes para trades
+individuais e a rota `/market` para WebSocket agregado. O histórico individual
+USD‑M exige chave. O histórico agregado USD‑M tem alcance de 48 horas.
+Eventos ADL e do fundo de seguro ficam fora da cobertura dos negócios USD‑M.
+A quantidade total agregada USD‑M inclui RPI. `non_rpi_quantity` carrega a
+quantidade sem RPI quando fornecida. Os intervalos primeiro/último servem como
+metadados do agregado e jamais geram linhas individuais por inferência.
+[Mercado Spot REST](https://developers.binance.com/docs/binance-spot-api-docs/rest-api/market-data-endpoints) ·
+[Mercado USD‑M REST](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data)
+
+O book começa com o WebSocket e o snapshot REST. Spot descarta eventos até o
+ID do snapshot e exige cobertura do próximo ID. USD‑M retém o evento que
+contém o ID do snapshot e verifica `pu` contra o último `u` aplicado.
+IDs antigos são descartados. Lacunas, payloads inválidos, cruzamentos ou fim
+da faixa coberta invalidam a geração. O novo livro depende de outro snapshot.
+O melhor preço é limitado à faixa observada no snapshot inicial. O book
+regular USD‑M exclui níveis RPI. Snapshots e deltas aplicados podem ser
+reproduzidos em ordem do cursor dentro da mesma geração. A leitura histórica
+de estados sincronizados descreve aquele instante. `book-status` verifica o
+estado atual e a idade do dado.
+[Protocolo Spot](https://github.com/binance/binance-spot-api-docs/blob/master/web-socket-streams.md#how-to-manage-a-local-order-book-correctly) ·
+[Protocolo USD‑M](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/How-to-manage-a-local-order-book-correctly)
+
+### Qualificação e disponibilidade
+
+Procedência preserva recurso, transporte, cobertura, execução ou horário do
+evento, publicação, recebimento, processamento e elegibilidade pré-commit.
+Timestamps indisponíveis permanecem nulos. `committed_at` é medido após
+o commit do dado, com relógio saudável e a geração de relógio esperada.
+Um book confirmável exige uma cadeia íntegra e qualificada desde o snapshot.
+O cursor da microestrutura ordena inserções. Cortes de disponibilidade usam
+`committed_at`, e conflitos conhecidos de uma identidade ficam em quarentena.
+Dados provisórios, inconsistentes e não qualificados ficam acessíveis para
+auditoria. Uma observação originalmente não qualificada permanece preservada
+mesmo quando a mesma identidade ganha uma entrega qualificada.
+
+Spot e USD‑M mantêm a disponibilidade pré-commit do respectivo contrato.
+A Fase 1.5 acrescenta evidência efetiva separada. Bases antigas sem evidência
+de commit ficam excluídas das consultas confirmatórias. Em Spot, o modo
+causal consulta a revisão corrente e exclui conflitos conhecidos. O modo
+auditoria também pode ler revisões finais substituídas. Essa distinção
+preserva as horas registradas antes da sincronização.
+
+### Estatísticas OHLCV
+
+O envelope OHLCV Spot v3 e o candle Futures v2 incluem `statistics`
+versionado. Ele contém `quote_volume`, `trade_count`,
+`taker_buy_base_volume` e `taker_buy_quote_volume`. Spot v1/v2 e Futures v1
+continuam legíveis. Estatísticas indisponíveis permanecem ausentes ou nulas.
+O `quote_volume` do candle Futures v1 já existia e continua preservado.
+[ADR 0006](adr/0006-binance-microstructure.md)
