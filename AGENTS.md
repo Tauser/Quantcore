@@ -43,6 +43,9 @@ handoffs devem ser compactos. Atualize `SESSION_HANDOFF.md` ao encerrar uma entr
 
 ## Entrega
 Atualize o status com arquivos, comandos, resultados, limitações e próximas tarefas.
-Use commits locais pequenos quando autorizados; nunca publique ou envie mensagens
-externas sem pedido. Preserve modificações alheias. Não mude configuração global
-do Codex. Regras de agentes não ampliam sandbox ou permissões reais.
+Ao concluir e validar uma entrega, registre as alterações entregues em commits
+locais pequenos e faça push da branch para o remoto `origin` do QuantCore. O
+usuário autorizou esse fluxo como padrão. Preserve modificações alheias e o
+histórico remoto. Outras publicações e mensagens externas exigem pedido.
+Não mude configuração global do Codex. Regras de agentes não ampliam sandbox
+ou permissões reais.
