@@ -9,8 +9,8 @@ validação da entrega mais recente: [SESSION_HANDOFF.md](../SESSION_HANDOFF.md)
 
 Fase 0 implementada e validada localmente com as limitações operacionais abaixo.
 Fases 1.1 a 1.3 implementadas e verificadas com Binance Spot público. A Fase 1.3
-tem validação local de carga e recuperação, com operação prolongada e WAL em
-runtime corrigido ainda pendentes. Os incrementos seguintes estão planejados.
+foi integrada à `main` após auditoria e teste externo de uma hora. A Fase 1.4
+implementa coleta pública de perpétuos Binance USD‑M em branch própria.
 
 ## Entregas
 
@@ -179,3 +179,79 @@ série de 1s sob o mesmo perfil. Tamanho dos payloads, reutilização de página
 conflitos retidos e arquivos de journal variam em produção. A amostra mede
 rajadas locais curtas. Operação prolongada, capacidade em rede e desempenho
 com WAL corrigido permanecem por medir. [Comandos e critérios](../README.md#verificar-estabilidade-e-recuperação)
+
+### Auditoria e operação real de uma hora
+
+Evidências externas fornecidas para o commit auditado `a07f9d9`. A integração
+à `main` foi registrada no merge `3ec326a` pelo [PR #1](https://github.com/Tauser/Quantcore/pull/1).
+
+| Medição | Resultado externo |
+| --- | ---: |
+| Snapshots operacionais | 671 |
+| Candles finais | 7.406 |
+| Eventos WebSocket recebidos | 10.451 |
+| Lacunas internas, conflitos e falhas de persistência | 0 cada |
+| Reconexões e erros REST/WebSocket | 0 cada |
+| Integridade SQLite | OK |
+| Fila máxima | 11/256 |
+| RAM máxima amostrada | 76,84 MiB |
+| Offset temporal final | −10,62 ms |
+| Saltos de relógio detectados | 1 |
+| Eventos rejeitados pela proteção temporal | 18 |
+| Finais com disponibilidade local anterior ao fechamento | 68 |
+
+As 68 anomalias de disponibilidade são atribuídas ao offset inicial no
+relato externo. A qualificação dos registros anteriores à sincronização,
+a validação WAL em runtime corrigido e o teste prolongado de memória seguem
+pendentes. Os timestamps originais foram preservados.
+
+## Fase 1.4 — Derivatives Market Data
+
+Contratos v1 para catálogo de perpétuos, candles, funding aplicado e anunciado,
+open interest em quantidade e nocional, preços mark e index, três populações
+long/short e liquidações observadas. REST e WebSocket usam os endpoints
+USD‑M e compartilham infraestrutura HTTP, relógio e SQLite com Spot.
+[ADR 0005](adr/0005-binance-usdm-futures.md)
+
+A CLI oferece catálogo, coleta histórica paginada e coleta contínua. O
+namespace SQLite de derivativos usa migração aditiva e mantém `user_version=3`.
+[Acesso e operação](../README.md#coletar-perpétuos-binance-usdm)
+
+### Validação offline
+
+`.\.venv\Scripts\python.exe scripts/check.py` retornou código 0 no Python 3.14.4.
+Ruff, mypy, pip check e **176 testes** passaram. Os testes sintéticos desta
+fase cobrem unidades, precisão, paginação com ausência de dados,
+retenção, cooldown HTTP, reconexão, atraso e dedupe, filtragem temporal,
+rollback e compatibilidade com o SQLite Spot.
+
+### Smokes públicos de 2026-11-30
+
+Execuções da CLI da [documentação](../README.md#coletar-perpétuos-binance-usdm),
+em Windows com SQLite temporário e código de saída 0.
+
+- **REST** `history`, janela de 12 h, candles 1m, estatísticas 5m e
+  `--snapshots`. Cada símbolo retornou 719 candles finais, uma taxa
+  aplicada, 144 observações de open interest histórico, 144 observações por
+  população long/short e três snapshots. Foram 2.598 observações de mercado
+  qualificadas e dois registros de catálogo. Nenhuma página vazia. SQLite
+  `integrity_check` retornou `ok`.
+- **WebSocket** `stream --seconds 120`, com 840 frames e 1.312 observações
+  gravadas. Cada símbolo produziu 118 amostras de mark, 118 de index, 118
+  de funding anunciado, dois candles finais e uma liquidação observada.
+  A fila atingiu 2 de 256. Houve zero reconexões, frames inválidos, eventos
+  atrasados, duplicatas, falhas de relógio e falhas de persistência.
+  SQLite `integrity_check` retornou `ok`.
+
+O smoke cobre dois perpétuos cripto e uma janela curta. As estatísticas de
+posicionamento têm janela móvel. A documentação atual descreve as duas rotas
+de top traders como `MARKET_DATA` com cabeçalho de API key, embora ambas
+tenham respondido sem credenciais nesta execução. Restrições futuras ou
+regionais podem alterar essa disponibilidade.
+[Binance USD‑M REST](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data)
+
+O stream retoma após desconexão. Reconexão sob falha foi verificada com
+fixtures sintéticas. Candles finais em janelas perdidas podem ser solicitados
+pela CLI histórica. Eventos de liquidação são amostras da publicação e a
+ausência de evento recebido não confirma ausência de liquidações.
+[Contrato de derivativos](DATA_CONTRACTS.md#derivativos-binance-usdm-v1)

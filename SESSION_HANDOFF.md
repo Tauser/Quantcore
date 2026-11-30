@@ -2,21 +2,23 @@
 
 Atualizado em 2026-11-30 (America/Sao_Paulo).
 
-- **Git** A Fase 1.2 auditada em `299f325` foi integrada por fast-forward à
-  `main` local. A revisão automática bloqueou o push direto da `main`.
-  A Fase 1.3 usa a branch `codex/market-data-reliability`.
-- **Entrega** O coletor supervisiona relógio, filas e saúde por série. O
-  SQLite v3 amplia consultas de finais e conflitos e mantém os contratos
-  OHLCV v1/v2. [Contratos](docs/DATA_CONTRACTS.md#status-operacional-da-coleta-spot)
-- **Gate** `.\.venv\Scripts\python.exe scripts/check.py` passou com 158 testes,
+- **Git** A Fase 1.3, auditada em `a07f9d9`, foi integrada à `main` no
+  merge `3ec326a`. A implementação da Fase 1.4 está em `a033b78` na
+  branch `codex/binance-usdm-futures`. [PR #1](https://github.com/Tauser/Quantcore/pull/1)
+- **Entrega** Contratos v1, catálogo, REST assíncrono, WebSocket supervisionado,
+  CLI e SQLite para perpétuos Binance USD‑M. O namespace aditivo mantém
+  `user_version=3` e o filtro causal exige disponibilidade qualificada.
+  [Contratos](docs/DATA_CONTRACTS.md#derivativos-binance-usdm-v1)
+- **Gate** `.\.venv\Scripts\python.exe scripts/check.py` passou com 176 testes,
   Ruff, mypy, pip check, 19 perfis e oito referências de skills.
-- **Evidências** O benchmark sintético de 10, 25, 50 e 100 séries gravou
-  todos os eventos e drenou a fila. O smoke público gravou finais REST e
-  WebSocket para BTC/USDT e ETH/USDT em 1s e 1m. O smoke REST legado passou.
-  O offset estimado no smoke foi +10.563,06 ms com incerteza de ±140,06 ms.
-  [Status](docs/PROJECT_STATUS.md#fase-13--market-data-reliability)
-- **Limites** A máquina reportou relógio não sincronizado. O SQLite 3.50.4
-  opera em DELETE/EXTRA. A operação prolongada e o modo WAL em runtime
-  corrigido aguardam execução local. [Comandos](README.md#verificar-estabilidade-e-recuperação)
-- **Próxima tarefa** Validar operação prolongada e WAL corrigido conforme
-  autorização. A Fase 1.4 aguarda autorização. [Backlog](docs/BACKLOG.md)
+- **Fase 1.4 observada** Os smokes públicos com BTCUSDT e ETHUSDT gravaram
+  2.598 observações REST qualificadas e 1.312 observações WebSocket, com um
+  evento de liquidação observado por símbolo no smoke final. Integridade
+  SQLite `ok` nas duas execuções. [Status](docs/PROJECT_STATUS.md#fase-14--derivatives-market-data)
+- **Pendências da Fase 1.3** Qualificar registros anteriores à sincronização,
+  validar WAL em runtime corrigido e prolongar a medição de memória. O relato
+  externo de uma hora foi registrado com 68 anomalias de disponibilidade.
+  [Evidência externa](docs/PROJECT_STATUS.md#auditoria-e-operação-real-de-uma-hora)
+- **Operação USD‑M** O histórico REST recupera candles finais por janela. O
+  feed de liquidações tem cobertura amostral. A Fase 1.5 aguarda autorização.
+  [Comandos](README.md#coletar-perpétuos-binance-usdm)

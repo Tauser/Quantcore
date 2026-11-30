@@ -126,3 +126,38 @@ públicos exigem rede. [Contrato operacional](docs/DATA_CONTRACTS.md#status-oper
 Gates guardam saídas em `.artifacts/checks.json` (não versionado). Motores futuros
 serão criados nas fases correspondentes. Consulte [arquitetura](docs/ARCHITECTURE.md),
 [roadmap](docs/ROADMAP.md), [agentes](docs/AGENT_REGISTRY.md) e [validação](docs/VALIDATION.md).
+
+## Coletar perpétuos Binance USD‑M
+
+A CLI usa endpoints públicos da Binance. Os exemplos PowerShell gravam em um
+arquivo SQLite local. O mesmo arquivo pode conter o namespace Spot.
+
+```powershell
+.\.venv\Scripts\python.exe -m quantcore.market_data.futures catalog
+.\.venv\Scripts\python.exe -m quantcore.market_data.futures history --symbol BTCUSDT --symbol ETHUSDT --hours 12 --snapshots --db futures.sqlite
+.\.venv\Scripts\python.exe -m quantcore.market_data.futures stream --symbol BTCUSDT --symbol ETHUSDT --seconds 120 --db futures.sqlite
+```
+
+- `history` aceita `--start` e `--end` em ISO 8601 com fuso. A janela é
+  semiaberta. Para OHLCV, o filtro usa abertura e coleta apenas candles
+  fechados no horário confirmado pela exchange. `--interval` tem padrão
+  `1m` e `--period` tem padrão `5m` para estatísticas.
+- Repita `--dataset` para selecionar `ohlcv`, `funding`, `open_interest`,
+  `global_accounts`, `top_accounts` ou `top_positions`. Sem filtro são
+  consultados os seis. `--snapshots` acrescenta open interest corrente,
+  mark price e index price.
+- As estatísticas são limitadas aos últimos 30 dias, com até 500 itens por
+  página. Histórico de candles usa janelas de até 499 barras e funding,
+  páginas de até 200 registros. A Binance admite até 1.500 velas por página
+  e 1.000 taxas de funding, com cotas diferentes para cada faixa. A CLI
+  mantém uma cota local por tipo de consulta e respeita cooldown da fonte.
+  Janelas vazias são contabilizadas. A cobertura mais antiga de candles e
+  funding depende dos dados publicados para o instrumento.
+- `stream` reconecta com backoff, supervisiona o relógio e usa fila limitada.
+  Ao omitir `--seconds`, use Ctrl+C para parar e drenar a fila. A saída
+  JSON conta frames, amostras por série, observações qualificadas, atrasos,
+  reconexões e fila máxima. Após interrupções, use `history` para recuperar
+  candles finais disponíveis via REST.
+- O namespace de derivativos mantém observações parciais e qualificações
+  temporais para auditoria. O consumo causal usa a consulta
+  `confirmable_as_of`. [Contratos e limites](docs/DATA_CONTRACTS.md#derivativos-binance-usdm-v1)

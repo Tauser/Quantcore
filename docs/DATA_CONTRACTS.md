@@ -132,3 +132,62 @@ os primeiros consumidores, com testes de compatibilidade e invariantes.
 As convenções UTC e Decimal exato continuam aplicáveis. Os testes dos contratos
 futuros cobrirão fronteiras temporais, atrasos, revisões, reenvios, indisponibilidade,
 unidades e compatibilidade de serialização.
+
+## Derivativos Binance USD‑M v1
+
+`FuturesObservation` contém o instrumento, o dado discriminado por `kind`,
+o transporte e o recurso de origem. `PerpetualInstrument` identifica símbolo
+nativo, ativos base, quote e margem, venue `binance`, mercado
+`usd-m-futures` e tipo `PERPETUAL` ou `TRADIFI_PERPETUAL`. O catálogo
+registra status e data de entrada conforme publicados. Todos os valores
+financeiros usam Decimal serializado como texto.
+
+| Contrato | Unidade e interpretação | Fonte |
+| --- | --- | --- |
+| OHLCV | Janela semiaberta, preço negociado em quote/base, volume em ativo base e volume em quote publicado pela fonte. A flag final distingue atualizações parciais. | REST `klines` e WS `kline` |
+| Open interest | Quantidade em ativo base e, na série histórica, nocional em quote quando disponível. A leitura corrente publica a quantidade. | REST `openInterest` e `openInterestHist` |
+| Funding aplicado | Taxa adimensional por aplicação, com sinal, horário efetivo, tipo e mark price associado quando publicados. | REST `fundingRate` |
+| Funding anunciado | Taxa adimensional por aplicação e horário previsto para a próxima aplicação. | WS `markPrice`, campos `r` e `T` |
+| Mark price e index price | Preços em quote/base em dois contratos distintos. | REST `premiumIndex` e WS `markPrice` |
+| Long/short | Razão e frações adimensionais, segregadas em contas globais, contas dos top traders e posições dos top traders. Cada observação tem período. | REST `globalLongShortAccountRatio`, `topLongShortAccountRatio` e `topLongShortPositionRatio` |
+| Liquidação observada | Lado da ordem forçada, estado, quantidade original e executada em ativo base, preços em quote/base. | WS `forceOrder` por símbolo |
+
+Os volumes e as quantidades usam as unidades publicadas no USD‑M. Nenhum
+campo estima contagem de contratos, nocional ausente ou fluxo Spot. As frações
+de posicionamento são preservadas conforme a fonte mesmo quando o arredondamento
+faz a soma divergir de 1. O feed de liquidações publica no máximo um snapshot
+por símbolo por janela de 1 s e pode ficar silencioso. Ele permite identificar
+ordens observadas com os campos publicados. O changelog oficial informa que
+o snapshot prioriza a maior ordem de liquidação da janela.
+[Catálogo REST](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data)
+· [Streams e cobertura](https://developers.binance.info/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market)
+· [Changelog USD‑M](https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/change-log)
+
+### Tempo e disponibilidade
+
+- `event_at` representa a abertura do candle parcial, o limite exclusivo do
+  candle final, a aplicação do funding REST, o fim da janela estatística, a
+  hora da amostra de preço/open interest ou o horário de execução da ordem
+  forçada. Para mark, index e funding anunciado no WS, o evento usa o horário
+  da mensagem da fonte. O catálogo é uma observação sem horário de evento.
+- `published_at` guarda `E` do WebSocket, o horário da mensagem na Binance.
+  No REST o campo fica nulo. `collected_at` guarda a recepção local e
+  `processed_at` a leitura local após a normalização.
+- `available_at` marca o aceite local para consumo causal. O registro torna-se
+  consultável após o commit. Clock degradado, amostra vencida, salto de relógio,
+  ordem temporal inconsistente ou candle parcial deixam a disponibilidade
+  nula. Qualificar histórico REST usa a recepção atual como limite causal.
+  Os timestamps de origem e de coleta são preservados.
+- `SQLiteFuturesStore.confirmable_as_of` considera somente dados qualificados
+  disponíveis no instante solicitado. Dedupe entre fontes e conflitos entre
+  valores usam apenas observações disponíveis até esse instante. O armazenamento
+  retém as observações não qualificadas e divergências para auditoria.
+
+A deduplicação combina série, símbolo, chave de evento, procedência,
+qualificação e valores exatos. Para candles finais a chave temporal é
+a abertura da janela. Para liquidações, usa-se a hora de execução e a
+assinatura dos campos da ordem publicados, pois o feed omite identificador
+global. Eventos indistinguíveis pelo payload podem compartilhar uma identidade.
+A migração aditiva `futures_schema=1` cria `futures_series_v1` e
+`futures_liquidations_v1` dentro do SQLite v3.
+[ADR 0005](adr/0005-binance-usdm-futures.md)
