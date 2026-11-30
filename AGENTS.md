@@ -4,8 +4,10 @@
 Backend headless, API-first, monólito modular Python. Não desenvolver GUI, execução
 financeira real ou integração física nesta etapa. Dados sintéticos apenas em testes
 explicitamente identificados. Não inventar resultados ou probabilidades de sucesso.
-Comece por `SESSION_HANDOFF.md`. Abra requisitos, status ou backlog apenas quando
-relevantes à tarefa; requisitos futuros não significam funcionalidades implementadas.
+Comece por [SESSION_HANDOFF.md](SESSION_HANDOFF.md). Confira
+[o estado operacional](docs/execution/STATE.md) e o Git antes de retomar. Consulte
+[o índice](docs/roadmap/INCREMENTOS.md) e leia somente o prompt do incremento e os
+contratos, decisões e skills necessários. [Retomada](docs/execution/RETOMAR.md)
 
 Código em `src/quantcore`, testes em `tests`. Domínio/contratos não importam a API,
 adaptadores ou clientes de rede. A API compõe dependências por factory. Não adicionar
@@ -42,7 +44,12 @@ Prefira scripts/checks determinísticos a análises repetidas por LLM. Respostas
 handoffs devem ser compactos. Atualize `SESSION_HANDOFF.md` ao encerrar uma entrega.
 
 ## Entrega
-Atualize o status com arquivos, comandos, resultados, limitações e próximas tarefas.
+O Product Owner autorizou as fases 2 a 9 em sequência, conforme o
+[ADR 0007](docs/adr/0007-governanca-e-execucao.md). O gerente verifica dependências,
+implementa, revisa, valida e avança quando os gates forem satisfeitos. Mudança
+fundamental de escopo, custo, credencial ou permissão adicional exige intervenção.
+Registre comandos, resultados, limites e próxima ação no estado operacional e
+nas auditorias pertinentes. [Governança](docs/governance/README.md)
 Ao concluir e validar uma entrega, registre as alterações entregues em commits
 locais pequenos e faça push da branch para o remoto `origin` do QuantCore. O
 usuário autorizou esse fluxo como padrão. Preserve modificações alheias e o

@@ -1,4 +1,4 @@
-# Status do projeto
+# Histórico de entregas do projeto
 
 Atualizado em 2026-11-30 (America/Sao_Paulo).
 
@@ -39,7 +39,8 @@ dos TOML na sessão atual não é observável pela ferramenta de colaboração; 
 foram executados explicitamente com modelos e instruções solicitados. Uma nova sessão
 deve confirmar reconhecimento dos perfis. Não houve substituição silenciosa de modelo.
 
-Os incrementos seguintes aguardam autorização. [Backlog](BACKLOG.md)
+A progressão sequencial autorizada e os bloqueios correntes constam no
+[estado operacional](execution/STATE.md).
 
 ## Expansão do planejamento de inteligência de mercado
 

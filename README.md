@@ -125,7 +125,7 @@ públicos exigem rede. [Contrato operacional](docs/DATA_CONTRACTS.md#status-oper
 
 Gates guardam saídas em `.artifacts/checks.json` (não versionado). Motores futuros
 serão criados nas fases correspondentes. Consulte [arquitetura](docs/ARCHITECTURE.md),
-[roadmap](docs/ROADMAP.md), [agentes](docs/AGENT_REGISTRY.md) e [validação](docs/VALIDATION.md).
+[roadmap](docs/roadmap/ROADMAP.md), [agentes](docs/AGENT_REGISTRY.md) e [validação](docs/VALIDATION.md).
 
 ## Coletar perpétuos Binance USD‑M
 
