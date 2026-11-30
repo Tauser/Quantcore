@@ -1,0 +1,1 @@
+"""QuantCore quantitative research backend."""

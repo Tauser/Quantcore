@@ -1,0 +1,9 @@
+# Project-local defaults; never change global configuration.
+model = "gpt-6.2-astra"
+model_reasoning_effort = "xhigh"
+developer_instructions = "Atue como Project Manager do QuantCore. Siga AGENTS.md e docs/AGENT_REGISTRY.md. Coordene gates e evidências. Delegação somente pelo coordenador, sem recursão."
+
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 4
+max_depth = 1

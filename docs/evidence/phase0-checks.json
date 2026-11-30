@@ -1,0 +1,71 @@
+{
+  "timestamp_utc": "2026-11-30T02:16:37.039279+00:00",
+  "python": "3.14.4 (tags/v3.14.4:23116f9, Apr  7 2026, 14:10:54) [MSC v.1944 64 bit (AMD64)]",
+  "checks": [
+    {
+      "command": [
+        "D:\\Projetos\\QuantCore\\.venv\\Scripts\\python.exe",
+        "scripts/validate_project.py"
+      ],
+      "exit_code": 0,
+      "stdout": "Validated 19 profiles and 8 skill references\nThis validates files, not runtime profile discovery or effective model selection.\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\Projetos\\QuantCore\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "check",
+        "."
+      ],
+      "exit_code": 0,
+      "stdout": "All checks passed!\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\Projetos\\QuantCore\\.venv\\Scripts\\python.exe",
+        "-m",
+        "ruff",
+        "format",
+        "--check",
+        "."
+      ],
+      "exit_code": 0,
+      "stdout": "43 files already formatted\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\Projetos\\QuantCore\\.venv\\Scripts\\python.exe",
+        "-m",
+        "mypy"
+      ],
+      "exit_code": 0,
+      "stdout": "Success: no issues found in 6 source files\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\Projetos\\QuantCore\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pytest"
+      ],
+      "exit_code": 0,
+      "stdout": "============================= test session starts =============================\nplatform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0\nrootdir: D:\\Projetos\\QuantCore\nconfigfile: pyproject.toml\ntestpaths: tests\nplugins: anyio-4.16.0, hypothesis-6.170.24\ncollected 80 items\n\ntests\\test_api.py ..                                                     [  2%]\ntests\\test_ohlcv.py .................................................... [ 67%]\n.......................                                                  [ 96%]\ntests\\test_settings.py ...                                               [100%]\n\n============================= 80 passed in 1.77s ==============================\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "D:\\Projetos\\QuantCore\\.venv\\Scripts\\python.exe",
+        "-m",
+        "pip",
+        "check"
+      ],
+      "exit_code": 0,
+      "stdout": "No broken requirements found.\n",
+      "stderr": ""
+    }
+  ]
+}

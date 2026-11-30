@@ -1,0 +1,173 @@
+[
+  {
+    "name": "project_manager",
+    "title": "Project Manager",
+    "model": "gpt-6.2-astra",
+    "effort": "xhigh",
+    "responsibility": "Decompor tarefas, coordenar donos de arquivos e validar gates de fase.",
+    "skill": "quantcore-documentation",
+    "dependency": "independent_reviewer"
+  },
+  {
+    "name": "software_architect",
+    "title": "Software Architect",
+    "model": "gpt-6.2-astra",
+    "effort": "xhigh",
+    "responsibility": "Definir fronteiras de módulos, contratos e ADRs com alternativas.",
+    "skill": "quantcore-documentation",
+    "dependency": "project_manager"
+  },
+  {
+    "name": "quantitative_researcher",
+    "title": "Quantitative Researcher",
+    "model": "gpt-6.2-astra",
+    "effort": "xhigh",
+    "responsibility": "Definir hipóteses, fórmulas, referências e critérios de validação matemática.",
+    "skill": "quantcore-quant-validation",
+    "dependency": "data_engineer"
+  },
+  {
+    "name": "financial_market_specialist",
+    "title": "Financial Market Specialist",
+    "model": "gpt-6.2-astra",
+    "effort": "high",
+    "responsibility": "Verificar convenções de mercados, instrumentos e custos sem recomendar operações reais.",
+    "skill": "quantcore-exchange-data",
+    "dependency": "quantitative_researcher"
+  },
+  {
+    "name": "market_microstructure_specialist",
+    "title": "Market Microstructure Specialist",
+    "model": "gpt-6.2-astra",
+    "effort": "high",
+    "responsibility": "Definir sequenciamento de book, spread, liquidez e limitações da execução simulada.",
+    "skill": "quantcore-exchange-data",
+    "dependency": "data_engineer"
+  },
+  {
+    "name": "data_engineer",
+    "title": "Data Engineer",
+    "model": "gpt-6.2-sol",
+    "effort": "high",
+    "responsibility": "Implementar ingestão, qualidade, procedência, idempotência e recuperação.",
+    "skill": "quantcore-exchange-data",
+    "dependency": "software_architect"
+  },
+  {
+    "name": "strategy_engineer",
+    "title": "Strategy Engineer",
+    "model": "gpt-6.2-astra",
+    "effort": "high",
+    "responsibility": "Implementar estratégias versionadas com evidências e ausência explícita de sinal.",
+    "skill": "quantcore-quant-validation",
+    "dependency": "quantitative_researcher"
+  },
+  {
+    "name": "risk_management_engineer",
+    "title": "Risk Management Engineer",
+    "model": "gpt-6.2-astra",
+    "effort": "xhigh",
+    "responsibility": "Definir limites, exposição e bloqueio por dados inválidos ou desatualizados.",
+    "skill": "quantcore-risk",
+    "dependency": "strategy_engineer"
+  },
+  {
+    "name": "machine_learning_engineer",
+    "title": "Machine Learning Engineer",
+    "model": "gpt-6.2-astra",
+    "effort": "high",
+    "responsibility": "Definir pipelines temporais sem leakage e aprovação fora da amostra.",
+    "skill": "quantcore-quant-validation",
+    "dependency": "data_engineer"
+  },
+  {
+    "name": "backtesting_specialist",
+    "title": "Backtesting Specialist",
+    "model": "gpt-6.2-astra",
+    "effort": "xhigh",
+    "responsibility": "Implementar simulação causal com custos e regras determinísticas de execução.",
+    "skill": "quantcore-backtesting",
+    "dependency": "strategy_engineer"
+  },
+  {
+    "name": "backend_engineer",
+    "title": "Backend Engineer",
+    "model": "gpt-6.2-sol",
+    "effort": "high",
+    "responsibility": "Implementar composição, API e tratamento de erros com contratos tipados.",
+    "skill": "quantcore-api",
+    "dependency": "software_architect"
+  },
+  {
+    "name": "database_engineer",
+    "title": "Database Engineer",
+    "model": "gpt-6.2-sol",
+    "effort": "high",
+    "responsibility": "Definir persistência, migrações, transações e chaves de deduplicação.",
+    "skill": "quantcore-exchange-data",
+    "dependency": "data_engineer"
+  },
+  {
+    "name": "performance_engineer",
+    "title": "Performance Engineer",
+    "model": "gpt-6.2-sol",
+    "effort": "high",
+    "responsibility": "Medir gargalos reais antes de otimizar, registrando hardware e distribuição de latência.",
+    "skill": "quantcore-quality",
+    "dependency": "backend_engineer"
+  },
+  {
+    "name": "devops_engineer",
+    "title": "DevOps Engineer",
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "responsibility": "Manter instalação reproduzível, scripts e observabilidade local.",
+    "skill": "quantcore-quality",
+    "dependency": "backend_engineer"
+  },
+  {
+    "name": "security_engineer",
+    "title": "Security Engineer",
+    "model": "gpt-6.2-astra",
+    "effort": "high",
+    "responsibility": "Revisar fronteiras de confiança, segredos, dependências e exposição de API.",
+    "skill": "quantcore-security-review",
+    "dependency": "backend_engineer"
+  },
+  {
+    "name": "qa_engineer",
+    "title": "QA Engineer",
+    "model": "gpt-6.2-sol",
+    "effort": "high",
+    "responsibility": "Validar invariantes e falhas com testes isolados, propriedades e evidências reais.",
+    "skill": "quantcore-quality",
+    "dependency": "backend_engineer"
+  },
+  {
+    "name": "independent_reviewer",
+    "title": "Independent Technical Reviewer",
+    "model": "gpt-6.2-astra",
+    "effort": "xhigh",
+    "responsibility": "Revisar código e evidências independentemente; reportar defeitos reproduzíveis sem editar.",
+    "skill": "quantcore-security-review",
+    "dependency": "qa_engineer"
+  },
+  {
+    "name": "documentation_specialist",
+    "title": "Documentation Specialist",
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "responsibility": "Manter requisitos, backlog, decisões e status coerentes com execução observada.",
+    "skill": "quantcore-documentation",
+    "dependency": "project_manager"
+  },
+  {
+    "name": "codebase_explorer",
+    "title": "Codebase Explorer",
+    "model": "gpt-6-luna",
+    "effort": "high",
+    "responsibility": "Explorar arquivos e dependências em somente leitura com referências exatas.",
+    "skill": "quantcore-documentation",
+    "dependency": "project_manager"
+  }
+]
