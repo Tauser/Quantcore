@@ -19,7 +19,18 @@ O módulo `quantcore.domain.ohlcv` define `OHLCVCandle` com `schema_version` igu
 | Estado | `is_final` é booleano. Coleta deve ser igual ou posterior à abertura; em barras finais, também igual ou posterior ao fim. Uma parcial atrasada é válida: horário de coleta não transforma automaticamente a barra em final. Consumo em pesquisa e sinais deve considerar fechamento e disponibilidade. |
 | Procedência | `source_symbol`, `resource`, `transport` (`rest` ou `websocket`) e `collected_at` em UTC ficam fora da chave lógica. Na ingestão, preservar a origem e os tempos necessários para auditoria. |
 
-Na Fase 1, o adaptador convertirá símbolos e semântica temporal da fonte. Persistência deverá tratar reenvios e conflitos explicitamente e evitar que um dado parcial substitua uma versão final de forma silenciosa. Trades, order book e métricas de derivativos exigirão contratos próprios.
+Na Fase 1.1, o adaptador REST resolve os símbolos via `exchangeInfo` e converte o
+fechamento inclusivo em milissegundos para o fim exclusivo do OHLCV. O marcador
+`is_final` é inferido pelo fim da janela em relação ao corte inicial da coleta e
+ao horário local de recebimento. O corte é o menor horário entre `/api/v3/time`
+e o relógio local e aparece no relatório ao lado do horário retornado pela Binance.
+A resposta REST pode ter atraso de publicação.
+O SQLite guarda a observação corrente por chave lógica com o JSON exato em
+`TEXT`. Reenvios finais idênticos preservam a coleta original. Uma observação
+final substitui a parcial e ganha precedência em reenvios subsequentes. Entre
+parciais, prevalece a coleta mais recente. Conflitos entre finais ou entre
+parciais com o mesmo horário de coleta abortam a transação da página.
+Trades, order book e métricas de derivativos exigirão contratos próprios.
 
 ## Requisitos para contratos futuros
 

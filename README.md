@@ -1,8 +1,8 @@
 # QUANT CORE
 
 Backend modular de pesquisa quantitativa para criptomoedas. A fundação fornece
-contratos, configuração, logs e API de saúde. Sem GUI, ordens financeiras reais ou
-coleta de mercado nesta entrega. Veja [status](docs/PROJECT_STATUS.md).
+contratos, configuração, logs e API de saúde. A Fase 1.1 adiciona coleta REST pública
+da Binance Spot e persistência local de OHLCV. Veja [status](docs/PROJECT_STATUS.md).
 
 ## Preparar e validar
 
@@ -38,6 +38,30 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/openapi.json
 Health verifica apenas resposta da aplicação. Swagger/ReDoc desabilitados.
 `.env.example` é referência: a aplicação lê o ambiente do processo, não carrega .env.
 Não há autenticação nesta fundação; manter o serviço em loopback.
+
+## Coletar Binance Spot
+
+Os comandos abaixo consultam dados públicos da Binance e usam timestamps UTC.
+O backfill aceita o símbolo nativo ou `BASE/QUOTE` e coleta aberturas em
+`[start, end)`. O intervalo mensal `1M` exige um contrato de calendário futuro.
+
+```powershell
+.\.venv\Scripts\python.exe -m quantcore.market_data symbols
+.\.venv\Scripts\python.exe -m quantcore.market_data backfill BTC/USDT 1m --start 2024-01-01T00:00:00Z --end 2024-01-01T00:05:00Z --database data/market.sqlite3
+.\.venv\Scripts\python.exe scripts/smoke_binance.py
+```
+
+O relatório JSON informa lacunas de candles fechados e se falta o último candle
+fechado esperado no recorte (`stale`). Sem janela fechada esperada, `stale` é
+`null`. Intervalos anteriores à listagem também podem produzir lacunas.
+Cada página é gravada em uma transação. Em caso de interrupção, repita o recorte
+para preservar as páginas já gravadas e completar a coleta. Um conflito entre
+velas finais interrompe a página e preserva o dado existente.
+
+Timeout, tentativas, backoff e peso local por minuto são configurados pelas
+variáveis `QUANTCORE_BINANCE_*` da [.env.example](.env.example). O limite local é
+por instância de cliente, enquanto a Binance contabiliza o peso por IP. O smoke
+Binance exige rede e é executado separadamente do gate determinístico.
 
 ## Organização
 

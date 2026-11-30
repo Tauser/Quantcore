@@ -1,6 +1,6 @@
 # Roadmap
 
-A Fase 0 está implementada e validada localmente, com ressalva de confirmação do autocarregamento dos perfis individuais do Codex. Fases 1–9 são planejadas. O [status](PROJECT_STATUS.md) e a [validação](VALIDATION.md) registram evidências e limitações. Cada fase deve demonstrar seus critérios de saída e dependências.
+A Fase 0 está implementada e validada localmente, com ressalva de confirmação do autocarregamento dos perfis individuais do Codex. A Fase 1.1 entregou REST público Binance Spot e SQLite. Streaming e os demais incrementos da Fase 1, assim como as fases 2–9, seguem planejados. O [status](PROJECT_STATUS.md) e a [validação](VALIDATION.md) registram evidências e limitações. Cada fase deve demonstrar seus critérios de saída e dependências.
 
 | Fase | Entrega | Critério de saída |
 | --- | --- | --- |
@@ -15,8 +15,8 @@ A Fase 0 está implementada e validada localmente, com ressalva de confirmação
 | 8 — AI Intelligence e contexto ampliado | Macro, Bitcoin on-chain e notícias (MI-05 a MI-07). Ampliar sessões e eventos, fusão e estudos (MI-08 a MI-10). Preservar sentimento, contexto e relatórios. | Afirmações rastreáveis, calendário e vintages demonstrados, cobertura de notícias e reorgs tratada e estudos contextuais avaliados fora da amostra. |
 | 9 — Production Engineering | APIs completas, segurança, observabilidade, carga, implantação e recuperação. | Evidências de controle de acesso, capacidade, recuperação e implantação em ambiente declarado. |
 
-A Fase 1 mantém OHLCV público da Binance como primeiro incremento. Trades, book e
-derivativos entram por cobertura e dependência demonstradas. A Fase 3 entrega uma
+A Fase 1.1 estabeleceu OHLCV público da Binance como primeiro incremento. Trades,
+book e derivativos entram por cobertura e dependência demonstradas. A Fase 3 entrega uma
 fusão parcial com as famílias disponíveis. Estudos da Fase 5 começam com os eventos
 observáveis e são ampliados na Fase 8 conforme fontes e vintages forem qualificados.
 A [ordem de implementação](BACKLOG.md) depende de autorização para cada próximo escopo.

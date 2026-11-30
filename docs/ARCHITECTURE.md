@@ -17,8 +17,8 @@ A entrada do servidor é `quantcore.api:create_app`, com a opção `--factory` d
 
 ## Evolução
 
-1. O adaptador de mercado recebe dados públicos e converte símbolos, preços, volumes e tempos em contratos normalizados.
-2. A ingestão aplica regras de qualidade, registra procedência e persiste dados. O SQLite é a escolha inicial planejada para a Fase 1.
+1. Na Fase 1.1, o adaptador REST da Binance Spot recebe dados públicos e converte símbolos, preços, volumes e tempos no contrato OHLCV v1.
+2. O comando local compõe cliente, ingestão e SQLite. A ingestão valida e grava cada página, registra procedência e relata cobertura e atualidade do recorte.
 3. Motores consumirão observações disponíveis no instante de decisão e registrarão versões, entradas e evidências.
 4. Backtesting e paper trading reutilizarão regras de estratégia e risco com políticas de execução simulada explícitas.
 5. REST, WebSocket e eventos estruturados evoluirão com os casos de uso, conforme o [roadmap](ROADMAP.md).

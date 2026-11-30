@@ -8,7 +8,8 @@ no máximo e profundidade um. Os 19 perfis foram preservados. Estado compacto e
 validação da entrega mais recente: [SESSION_HANDOFF.md](../SESSION_HANDOFF.md).
 
 Fase 0 implementada e validada localmente com as limitações operacionais abaixo.
-Fases 1–9 planejadas. Não há conexão de mercado ou execução financeira.
+Fase 1.1 implementada e validada com Binance Spot REST público. Os próximos
+incrementos da Fase 1 e as fases 2–9 estão planejados.
 
 ## Entregas
 
@@ -29,17 +30,16 @@ Veja [evidências](VALIDATION.md) e [revisão](reviews/phase0.md).
 
 ## Limites e próximas tarefas
 
-Não há dados reais persistidos, indicadores, sinais, backtesting, paper trading,
-notícias ou ML. Nenhuma funcionalidade futura foi simulada como disponível.
-Linux e ARM64 ainda não testados. A API local não possui autenticação.
+Indicadores, sinais, backtesting, paper trading, notícias e ML seguem planejados.
+Linux e ARM64 ainda não foram validados. A API local opera em loopback sem autenticação.
 
 A configuração geral foi confirmada pelo app-server. O autocarregamento individual
 dos TOML na sessão atual não é observável pela ferramenta de colaboração; os agentes
 foram executados explicitamente com modelos e instruções solicitados. Uma nova sessão
 deve confirmar reconhecimento dos perfis. Não houve substituição silenciosa de modelo.
 
-Próxima fase: integração pública Binance, backfill e streaming OHLCV com persistência
-SQLite, qualidade e recuperação, seguindo docs/BACKLOG.md. O início da Fase 1 depende de autorização.
+Próximo incremento planejado é a Fase 1.2, streaming e recuperação contínua.
+O início depende de autorização. [Backlog](BACKLOG.md)
 
 ## Expansão do planejamento de inteligência de mercado
 
@@ -56,4 +56,31 @@ SQLite, qualidade e recuperação, seguindo docs/BACKLOG.md. O início da Fase 1
   o validador de 19 perfis e oito referências de skills.
 - A triagem de fontes foi documental. Custos, licenças, latência e cobertura
   histórica ainda precisam de verificação por dataset e endpoint. Motores e
-  contratos futuros permanecem no planejamento. Código e harness preservados.
+  contratos futuros permanecem no planejamento.
+
+## Fase 1.1 — Market Data Foundation
+
+- Entrega em `src/quantcore/market_data` com CLI, adaptador REST assíncrono,
+  ingestão paginada e SQLite v1. A configuração e os logs JSON reutilizam a
+  infraestrutura da Fase 0. O HTTPX já fixado no lock passou a dependência
+  de execução. O contrato OHLCV v1 e os perfis do harness foram preservados.
+- A coleta resolve `BASE/QUOTE` via `exchangeInfo`, consulta o relógio da
+  Binance em `/api/v3/time` e obtém candles em `/api/v3/klines`. Documentação
+  oficial consultada em 2026-11-30. [Endpoints públicos](https://developers.binance.com/en/docs/products/spot/faqs/market_data_only) · [Campos de kline](https://developers.binance.com/en/docs/catalog/core-trading-spot-trading/api/rest-api/market#klinecandlestick-data) · [Limites REST](https://developers.binance.com/en/docs/products/spot/rest-api)
+- Gate `.\.venv\Scripts\python.exe scripts/check.py` no Python 3.14.4.
+  **120 testes passaram**, com Ruff lint/formatação, mypy, pip check e
+  validação dos 19 perfis e oito referências de skills. A suíte usa fixtures
+  identificadas e roda sem rede. O smoke da Fase 0 confirmou health e OpenAPI HTTP 200.
+- Smoke online `.\.venv\Scripts\python.exe scripts/smoke_binance.py` em
+  2026-11-30. Consultou **1.381 símbolos negociáveis** e coletou **5 candles finais**
+  de BTC/USDT 1m no recorte de 2024-01-01, das 00:00 às 00:05 UTC, em três páginas.
+  Gravou e reabriu o SQLite temporário. A segunda coleta manteve cinco registros
+  idênticos, com zero novas linhas, zero atualizações e zero lacunas. A execução
+  direta do comando `backfill` também gravou os cinco candles no mesmo recorte.
+- Limites verificados. A resposta REST traz horário de fechamento, com
+  `is_final` inferido pelo corte temporal, e pode ter atraso de publicação.
+  No smoke, a Binance retornou horário cerca de dez segundos à frente do local.
+  A coleta usa o menor relógio como corte e expõe ambos no relatório. Os candles
+  de calendário mensal, as cotas distribuídas por IP e o armazenamento de
+  versões históricas ficam fora deste incremento. O banco do smoke é temporário.
+  [Contratos](DATA_CONTRACTS.md) · [Uso local](../README.md#coletar-binance-spot)

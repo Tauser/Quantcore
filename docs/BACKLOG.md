@@ -1,12 +1,13 @@
 # Backlog priorizado
 
-A ordem abaixo segue dependências técnicas e o [roadmap](ROADMAP.md). A Fase 0 está implementada e validada localmente; resta confirmar o autocarregamento dos perfis individuais numa nova sessão do Codex. Itens posteriores permanecem planejados. Esta expansão cobre requisitos e planejamento documental.
+A ordem abaixo segue dependências técnicas e o [roadmap](ROADMAP.md). A Fase 0 e a Fase 1.1 estão implementadas e validadas. O [status](PROJECT_STATUS.md) registra evidências, limitações e itens planejados.
 
 | Prioridade e fase | Item | Entrega e evidência esperada |
 | --- | --- | --- |
 | P0 · F0 | Fundação e API & Event inicial | Ambiente Python 3.14, registros de agentes e skills, contratos fundamentais, configurações, logs, liveness e OpenAPI. Registrar resultado do verificador, smoke HTTP e revisão. |
-| P1 · F1 | Market Data — OHLCV | Binance pública como primeira fonte. Verificar documentação oficial da fonte no início da integração. Implementar backfill REST, streaming WebSocket, símbolos canônicos, semântica temporal, estados parcial/final, procedência e qualidade. Demonstrar dados reais rastreáveis. |
-| P1 · F1 | Market Data — persistência e recuperação | SQLite e migrações. Verificar deduplicação, conflitos, detecção de gaps, reprocessamento, reconexão, rate limiting e retomada consistente. |
+| P1 · F1.1 · Concluído | Market Data — Binance Spot REST | Catálogo de símbolos negociáveis e backfill OHLCV paginado, UTC, Decimal, procedência, classificação parcial/final, rate limiting por cliente e retry. Smoke público confirmou coleta real. |
+| P1 · F1.1 · Concluído | Market Data — persistência e qualidade REST | SQLite v1 por chave lógica, gravação transacional por página, detecção de gaps e dados desatualizados, deduplicação, tratamento de conflitos e replay idempotente após interrupção. |
+| P1 · F1.2 · Planejado | Market Data — streaming e recuperação contínua | Definir ingestão WebSocket, reconexão e retomada com backfill, integridade da sequência de atualizações e recuperação validada. Aguardar autorização de escopo. |
 | P1 · F1 | Market Data — ampliação do contrato | Trades, order book e spread com critérios de sequência e disponibilidade. Incluir funding, open interest e liquidações quando a fonte e o mercado suportarem. Adotar Bybit, OKX e outras fontes após estabelecer testes reutilizáveis e prioridade de cobertura. |
 | P2 · F2 | Quantitative Engine | Catalogar e validar os indicadores de [modelos quantitativos](QUANTITATIVE_MODELS.md). Demonstrar referência independente e atualização incremental. |
 | P2 · F3 | Market Intelligence Engine | Regimes, força de tendência, volatilidade, suportes e resistências, rompimentos, anomalias, rotação, correlação, dominância, liquidez, desequilíbrio do book e multi-timeframe. Verificar cobertura, alinhamento e disponibilidade dos insumos. |

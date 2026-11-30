@@ -30,3 +30,27 @@ def test_factory_uses_environment_and_allows_settings_injection(
 
     create_app(Settings(log_level="INFO"))
     assert "api_initialized" in capsys.readouterr().err
+
+
+@pytest.mark.synthetic
+def test_binance_settings_validate_environment_and_hide_invalid_values() -> None:
+    config = Settings.from_env(
+        {
+            "QUANTCORE_BINANCE_TIMEOUT_SECONDS": "3.25",
+            "QUANTCORE_BINANCE_MAX_RETRIES": "2",
+            "QUANTCORE_BINANCE_WEIGHT_PER_MINUTE": "300",
+        }
+    ).binance
+    assert config.timeout_seconds == 3.25
+    assert config.max_retries == 2
+    assert config.weight_per_minute == 300
+    with pytest.raises(ValidationError) as failure:
+        Settings.from_env({"QUANTCORE_BINANCE_TIMEOUT_SECONDS": "synthetic-private"})
+    assert "synthetic-private" not in str(failure.value)
+    with pytest.raises(ValidationError):
+        Settings.from_env(
+            {
+                "QUANTCORE_BINANCE_INITIAL_BACKOFF_SECONDS": "30",
+                "QUANTCORE_BINANCE_MAX_BACKOFF_SECONDS": "10",
+            }
+        )
