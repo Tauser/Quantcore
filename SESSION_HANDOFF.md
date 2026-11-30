@@ -10,9 +10,11 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 - F2.1 verificada na branch `codex/quantitative-foundation`. O gate passou
   com 320 testes e o smoke confirmou 110 médias com dados reais.
   [Auditoria](docs/reviews/phase2.1-quantitative-foundation.md)
-- F2.2 em andamento na branch `codex/technical-indicators`. O recorte de
-  médias e MACD passou com 336 testes. Retomar pelos indicadores restantes.
-  [Auditoria](docs/reviews/phase2.2-moving-averages.md)
+- F2.2 verificada na branch `codex/technical-indicators`. O catálogo tem
+  44 indicadores, gate com 406 testes e smoke de 524 resultados reais.
+  [Auditoria](docs/reviews/phase2.2-technical-indicators.md)
+- A entrada da F2.3 depende da correção de conflitos de trades e da
+  verificação de cobertura causal de trades e book.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

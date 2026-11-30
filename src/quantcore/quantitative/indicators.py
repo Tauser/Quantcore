@@ -9,17 +9,34 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
 from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
-from quantcore.quantitative import indicator_averages
+from quantcore.quantitative import (
+    indicator_averages,
+    indicator_momentum,
+    indicator_trend,
+    indicator_volatility,
+    indicator_volume,
+)
 from quantcore.quantitative.contracts import ResultQuality, SeriesId
 from quantcore.quantitative.indicator_types import (
     IndicatorBar,
     IndicatorDefinition,
+    MissingInput,
     Parameter,
     WarmUp,
 )
 from quantcore.quantitative.metrics import PRECISION
 
-REGISTRY: Mapping[str, IndicatorDefinition] = MappingProxyType(indicator_averages.DEFINITIONS)
+_FAMILIES = (
+    indicator_averages,
+    indicator_momentum,
+    indicator_trend,
+    indicator_volatility,
+    indicator_volume,
+)
+_COMPUTE = {name: family.compute for family in _FAMILIES for name in family.DEFINITIONS}
+REGISTRY: Mapping[str, IndicatorDefinition] = MappingProxyType(
+    {name: definition for family in _FAMILIES for name, definition in family.DEFINITIONS.items()}
+)
 _TIMESTAMP = TypeAdapter[datetime](UTCTimestamp)
 _CONTEXT = Context(prec=PRECISION, rounding=ROUND_HALF_EVEN)
 
@@ -73,9 +90,17 @@ def _parameters(
             raise ValueError(f"unknown indicator parameter: {key}")
         if type(value) is not type(parameters[key]):
             raise ValueError(f"incorrect type for indicator parameter: {key}")
-        if isinstance(value, Decimal) and not value.is_finite():
-            raise ValueError(f"nonfinite indicator parameter: {key}")
-        if key in ("period", "fast", "slow", "signal") and value < 1:
+        if isinstance(value, Decimal) and (
+            not value.is_finite()
+            or len(value.as_tuple().digits) > 256
+            or (value and abs(value.adjusted()) > 4096)
+        ):
+            raise ValueError(f"indicator parameter outside the numeric domain: {key}")
+        if (
+            isinstance(value, int)
+            and key not in ("approximate", "anchor_epoch_seconds")
+            and value < 1
+        ):
             raise ValueError(f"indicator period must be positive: {key}")
         parameters[key] = value
     return parameters
@@ -92,14 +117,32 @@ class IndicatorWindow:
         *,
         parameters: Mapping[str, Parameter] | None = None,
         max_bars: int = 4096,
+        base_unit: str | None = None,
     ) -> None:
         if step <= timedelta(0) or type(max_bars) is not int or max_bars < 1:
             raise ValueError("positive cadence and history capacity are required")
         self._name = indicator
         self._spec = REGISTRY[indicator]
         self._parameters = _parameters(self._spec, parameters)
-        if indicator == "macd" and self._parameters["fast"] >= self._parameters["slow"]:
-            raise ValueError("MACD requires fast < slow")
+        if "fast" in self._parameters and self._parameters["fast"] >= self._parameters["slow"]:
+            raise ValueError("indicator requires fast < slow")
+        if indicator == "anchored_vwap" and (
+            parameters is None or "anchor_epoch_seconds" not in parameters
+        ):
+            raise ValueError("anchored VWAP requires an explicit UTC anchor")
+        if "periods_per_year" in self._parameters and (
+            parameters is None or "periods_per_year" not in parameters
+        ):
+            raise ValueError("annualized volatility requires explicit periods_per_year")
+        if "base" in self._spec.outputs.values() and (base_unit is None or not base_unit.strip()):
+            raise ValueError("indicator requires a base volume unit")
+        self._units = {
+            "price": series.unit,
+            "base": base_unit or "",
+            "percent": "%",
+            "ratio": "1",
+            "direction": "1",
+        }
         self._series = series
         self._step = step
         self._max_bars = max_bars
@@ -139,9 +182,11 @@ class IndicatorWindow:
             return self._result(history, cutoff, "gap")
         with localcontext(_CONTEXT):
             try:
-                values = indicator_averages.compute(self._name, history, self._parameters)
+                values = _COMPUTE[self._name](self._name, history, self._parameters)
             except WarmUp:
                 return self._result(history, cutoff, "warm_up")
+            except MissingInput:
+                return self._result(history, cutoff, "insufficient")
             except ValueError:
                 return self._result(history, cutoff, "domain")
         return self._result(history, cutoff, "valid", values)
@@ -166,7 +211,9 @@ class IndicatorWindow:
             available_at=max(bar.available_at for bar in bars) if values else None,
             quality=quality,
             values=tuple(
-                IndicatorValue(component=name, value=value, unit=self._series.unit)
+                IndicatorValue(
+                    component=name, value=value, unit=self._units[self._spec.outputs[name]]
+                )
                 for name, value in (values or {}).items()
             ),
             references=(
@@ -185,7 +232,10 @@ def evaluate_indicators(
     *,
     parameters: Mapping[str, Parameter] | None = None,
     max_bars: int = 4096,
+    base_unit: str | None = None,
 ) -> Iterator[IndicatorResult]:
-    window = IndicatorWindow(indicator, series, step, parameters=parameters, max_bars=max_bars)
+    window = IndicatorWindow(
+        indicator, series, step, parameters=parameters, max_bars=max_bars, base_unit=base_unit
+    )
     for bar, cutoff in updates:
         yield window.advance(bar, as_of=cutoff)

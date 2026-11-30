@@ -21,6 +21,10 @@ class WarmUp(ValueError):
     """The visible segment is shorter than the formula requires."""
 
 
+class MissingInput(ValueError):
+    """A required source field or known anchor is unavailable."""
+
+
 class IndicatorBar(BaseModel):
     """One qualified final candle, available only from its durable receipt."""
 
@@ -45,8 +49,18 @@ class IndicatorBar(BaseModel):
             raise ValueError("invalid OHLC bounds")
         if not self.reference.strip():
             raise ValueError("candle requires an evidence reference")
-        if len(self.close.as_tuple().digits) > 256 or abs(self.close.adjusted()) > 4096:
-            raise ValueError("close outside v1 calculation precision or magnitude limits")
+        for value in (
+            self.open,
+            self.high,
+            self.low,
+            self.close,
+            self.base_volume,
+            self.quote_volume,
+        ):
+            if value is not None and (
+                len(value.as_tuple().digits) > 256 or (value and abs(value.adjusted()) > 4096)
+            ):
+                raise ValueError("candle outside v1 calculation precision or magnitude limits")
         return self
 
 

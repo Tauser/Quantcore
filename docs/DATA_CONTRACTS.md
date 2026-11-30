@@ -290,12 +290,14 @@ disponibilidade máxima de seus insumos, distinta do horário de computação.
 abertura precede o fechamento, que ocorre até a disponibilidade efetiva.
 Preços e volumes são Decimal exato. Os volumes distinguem base e cotação.
 O chamador garante uma única identidade de série, cadência contínua,
-sequência e resolução de conflitos para o corte. Para médias e MACD, o
-fechamento segue a faixa numérica da F2.1.
+sequência e resolução de conflitos para o corte. Preços e volumes seguem
+a faixa numérica da F2.1.
 
 `IndicatorResult` registra indicador, versão, parâmetros, série, janela,
 corte, qualidade e referências. Resultados válidos têm componentes, unidades
 e disponibilidade calculada a partir do maior carimbo do segmento. Estados
-de aquecimento, lacuna, erro de domínio ou indisponibilidade têm componentes
-ausentes. O zero calculado de um histograma válido permanece um valor.
+de aquecimento, lacuna, insuficiência, erro de domínio ou indisponibilidade
+têm componentes ausentes. O zero calculado de um histograma válido permanece
+um valor. A unidade de volume base e o calendário de anualização são
+parâmetros explícitos de construção quando aplicáveis.
 [Indicadores e convenções](QUANTITATIVE_MODELS.md#indicadores-técnicos-v1-disponíveis)

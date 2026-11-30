@@ -148,4 +148,55 @@ def test_bar_rejects_provisional_timestamp_and_float_close():
         IndicatorBar.model_validate(row | {"close": 10.0})
     with pytest.raises(ValueError, match="fast < slow"):
         IndicatorWindow("macd", SERIES, STEP, parameters={"fast": 26})
-    assert len(REGISTRY) == 8
+    assert {"sma", "wma", "ema", "rma", "dema", "tema", "hma", "macd"} <= REGISTRY.keys()
+
+
+def test_registry_components_are_available_through_public_replay():
+    rows = [
+        bar(index, 100 + (index * 13) % 37).model_copy(
+            update={
+                "base_volume": Decimal(index + 1),
+                "quote_volume": Decimal((100 + (index * 13) % 37) * (index + 1)),
+            }
+        )
+        for index in range(70)
+    ]
+    assert len(REGISTRY) == 44
+    for name, definition in REGISTRY.items():
+        params = {}
+        if "periods_per_year" in definition.defaults:
+            params["periods_per_year"] = Decimal(525600)
+        if name == "anchored_vwap":
+            params["anchor_epoch_seconds"] = int(START.timestamp())
+        construction = dict(parameters=params, base_unit="SYN")
+        incremental = IndicatorWindow(name, SERIES, STEP, **construction)
+        results = [incremental.advance(row, as_of=row.end_at) for row in rows]
+        assert results == list(
+            evaluate_indicators(
+                name, SERIES, STEP, ((row, row.end_at) for row in rows), **construction
+            )
+        )
+        valid = [result for result in results if result.quality == "valid"]
+        assert valid, name
+        assert {value.component for value in valid[-1].values} == definition.outputs.keys()
+        assert valid[-1].available_at == valid[-1].window_end
+
+
+def test_annualization_is_explicit_for_every_cadence():
+    with pytest.raises(ValueError, match="explicit periods_per_year"):
+        IndicatorWindow("historical_volatility", SERIES, STEP)
+
+
+def test_ichimoku_components_keep_their_computation_timestamp():
+    rows = [bar(index, index + 10) for index in range(4)]
+    params = {"tenkan": 1, "kijun": 2, "senkou_b": 3}
+    results = list(
+        evaluate_indicators(
+            "ichimoku", SERIES, STEP, ((row, row.end_at) for row in rows), parameters=params
+        )
+    )
+    assert results[1].quality == "warm_up"
+    assert results[2].window_end == rows[2].end_at
+    assert results[2].available_at == rows[2].end_at
+    assert values(results[2])["chikou_source"] == Decimal(12)
+    assert values(results[3])["chikou_source"] == Decimal(13)

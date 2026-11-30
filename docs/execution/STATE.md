@@ -16,10 +16,11 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Retomar [2.2 — Technical Indicators](../roadmap/prompts/02.2-technical-indicators.md)
-  pelos indicadores de tendência restantes e momentum, seguidos de
-  volatilidade e volume. O recorte de médias e MACD passou no gate com
-  336 testes. [Auditoria](../reviews/phase2.2-moving-averages.md)
+- **Próxima ação** Qualificar a entrada da [F2.3](../roadmap/prompts/02.3-orderflow-microstructure.md).
+  Corrigir conflitos retroativos de trades e verificar cobertura causal de
+  trades e book antes de aprovar consumo confirmatório.
+- **Gate 2.2** 44 indicadores em quatro famílias. Gate completo com 406 testes
+  e smoke de 524 resultados USD‑M em duas cadências. [Auditoria](../reviews/phase2.2-technical-indicators.md)
 - **Gate 1.6** Verificado para transição restrita. Confirmados 68 candles
   legados fora de ordem e 118 candles USD‑M elegíveis no smoke. Os candles
   Spot e trades de microestrutura ficam bloqueados para consumo confirmatório
@@ -39,5 +40,6 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 | Gerência | verified | `ab46708` no origin | [Auditoria](../reviews/manager-pack-migration.md) | Pasta original apta para remoção |
 | 01.6 | verified (transição restrita) | `ccd756a` no origin | [Auditoria](../reviews/phase1.6-market-data.md) | Consumo confirmatório limitado a USD‑M final qualificado |
 | 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
-| 02.2 | in_progress | `codex/technical-indicators` | [Médias e MACD verificados](../reviews/phase2.2-moving-averages.md) | Quatro famílias com itens pendentes |
-| 02.3–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
+| 02.3 | blocked | — | [Gate de entrada](../roadmap/prompts/02.3-orderflow-microstructure.md) | Corrigir conflito retroativo e verificar dados micro elegíveis |
+| 02.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

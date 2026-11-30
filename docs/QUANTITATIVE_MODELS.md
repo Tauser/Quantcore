@@ -79,18 +79,70 @@ candles por segmento por padrão. Ao atingir o limite, o chamador recebe um
 erro explícito e pode selecionar outra capacidade ou outro segmento.
 [Validação do recorte](reviews/phase2.2-moving-averages.md)
 
-## Catálogo previsto da F2.2
+## Tendência, momentum, volatilidade e volume
 
-O catálogo completo e suas dependências constam no
-[planejamento da F2.2](roadmap/prompts/02.2-technical-indicators.md).
+Os 44 indicadores estão registrados em `quantcore.quantitative.indicators.REGISTRY`.
+O catálogo versiona fórmula, parâmetros padrão e componentes. A janela
+compartilha a política de disponibilidade, lacunas, replay e capacidade
+descrita acima. Valores percentuais usam `%`, razões e direção usam `1`,
+preços usam a unidade da série e volumes exigem a unidade de base explícita.
+As janelas e fórmulas da entrega constam também no código de cada família.
 
-| Família | Catálogo planejado |
+| Tendência | Padrão e inicialização v1 |
 | --- | --- |
-| Médias e tendência | SMA, EMA, MACD, ADX, Supertrend e Ichimoku. |
-| Osciladores e momento | RSI, ROC, Stochastic RSI e MFI. |
-| Volume | VWAP, OBV e volume relativo. |
-| Volatilidade e dispersão | ATR, Bollinger Bands, Keltner Channels, volatilidade histórica, Z-score e medidas de dispersão. |
-| Retornos e relações | Retornos logarítmicos e correlação. |
+| ADX, +DI, −DI | 14. Suaviza TR e movimentos direcionais de Wilder. ADX começa após 14 DX definidos, a partir de 28 candles. TR ou movimento total nulo impede DX. |
+| Supertrend | 10, multiplicador 3. As bandas combinam ponto médio da barra e ATR de Wilder. Inicia pela banda superior após 11 candles. Cruzamento estrito muda a direção. |
+| Ichimoku | 9/26/52. Tenkan, Kijun e Senkou B são pontos médios das faixas correspondentes. Senkou A é a média de Tenkan e Kijun. São publicados após 52 candles com o fechamento de origem do Chikou. |
+| Parabolic SAR | Passo 0,02, teto 0,2. Semente a partir de dois candles. Projeta o SAR na direção do extremo, limita pelos extremos dos dois candles anteriores e inverte no toque. |
+| Aroon | 14. Calcula `100 × (p−idade)/p` de máxima e mínima em 15 candles. Empates usam a ocorrência mais recente. |
+
+Os componentes de Ichimoku ficam no instante em que foram calculados. A
+projeção convencional de +26 barras para a nuvem e −26 para o Chikou é de
+visualização. Ao armazenar uma projeção, mantenha seu carimbo original de
+disponibilidade para decisões point-in-time.
+
+| Momentum | Padrão, janela e cálculo v1 |
+| --- | --- |
+| RSI | 14. `100 × ganho médio / (ganho médio + perda média)`. Sementes por SMA dos primeiros 14 retornos em preço e recorrência Wilder após 15 candles. |
+| Stochastic | 14/3. %K rápido posiciona o fechamento entre a mínima e a máxima da janela. %D é a SMA dos três %K, disponível com 16 candles. |
+| Stoch RSI | 14/14/3. Normaliza o RSI na faixa dos 14 RSIs e suaviza %K com SMA de 3 em %D. Avalia a partir de 30 candles. |
+| ROC e Momentum | 12 e 10. Comparam o fechamento com o de `p` barras atrás por retorno percentual ou diferença de preço. Requerem `p+1`. |
+| MFI | 14. Fluxo positivo dividido pelo fluxo absoluto total, vezes 100. Classifica direção pela variação do preço típico e pondera por volume base. Requer 15 candles. |
+| CCI | 20. Divide a diferença entre preço típico atual e sua média por 0,015 vezes o desvio absoluto médio. |
+| Williams %R | 14. %K rápido menos 100. |
+| TRIX | 15. Variação percentual em uma barra da terceira EMA com sementes SMA. Requer `3p−1` candles. |
+
+O preço típico é `(H+L+C)/3`. MFI e CCI mantêm esse intermediário racional
+até o resultado final. RSI, Stochastic, Stoch RSI, MFI, CCI e Williams %R
+abstêm quando o denominador aplicável é zero.
+
+| Volatilidade | Padrão, janela e cálculo v1 |
+| --- | --- |
+| TR, ATR, ATR% | TR inclui o fechamento anterior na faixa de preço. ATR usa Wilder, com semente SMA de 14 TR em 15 candles. ATR% divide ATR pelo último fechamento e multiplica por 100. |
+| Bollinger, bandwidth, %B e std móvel | 20, multiplicador 2 para Bollinger. Usam desvio padrão populacional dos fechamentos. Bandwidth é `100 × largura/média`. %B é a fração da posição entre as bandas e fica indefinido em largura zero. |
+| Keltner e Donchian | Keltner usa EMA20 ± 2 × ATR10. Donchian usa máxima, mínima e ponto médio de 20 barras. |
+| Volatilidade histórica e realizada | 20 log-retornos, 21 candles. Histórica é desvio amostral. Realizada é raiz da média dos quadrados. Ambas multiplicam por `sqrt(periods_per_year)`. |
+
+A anualização exige `periods_per_year` explícito mesmo para a cadência de
+um minuto. Exemplos de convenção são 525.600 para um ano de 365 dias de
+mercado contínuo a cada minuto e 252 para uma série diária com 252
+sessões anuais. Calendário e cadência fazem parte da interpretação.
+
+| Volume | Padrão, janela e cálculo v1 |
+| --- | --- |
+| OBV e VPT | Semente zero. OBV soma volume com o sinal da variação do fechamento. VPT soma volume vezes retorno fracionário. |
+| Volume SMA/EMA e RVOL | 20. SMA e EMA com semente SMA. RVOL compara o volume atual à média dos 20 anteriores. |
+| VWAP móvel, de sessão e ancorado | Móvel usa 20 candles. Sessão exige cobertura desde 00:00 UTC. Ancorado exige abertura em segundos UTC de Unix, fornecida pelo chamador. |
+| CMF e A/D | Fluxo de volume multiplica volume base pela posição assinada do fechamento dentro da barra. Barra sem faixa contribui zero. CMF divide a soma de 20 barras pelo volume base. A/D acumula desde a primeira barra. |
+| Chaikin Oscillator | Diferença EMA3 − EMA10 de A/D, com sementes SMA. |
+
+VWAP de candles divide giro publicado em cotação pelo volume base do
+mesmo conjunto de candles. O giro precisa ser compatível com a faixa
+publicada de cada barra. A configuração `approximate=1` usa preço típico
+ponderado por volume e explicita a aproximação. Ausência de giro no modo
+exato ou de cobertura desde a âncora produz `insufficient`. Denominadores
+nulos produzem `domain`. VWAP calculado diretamente sobre trades fica
+no escopo da F2.3. [Auditoria do catálogo](reviews/phase2.2-technical-indicators.md)
 
 Comparar lotes e atualizações incrementais a referências independentes. Usar igualdade quando o cálculo contratual for exato e tolerância declarada quando houver aproximação. Testar janelas mínimas, série constante, dados ausentes, valores extremos e concordância entre lote e incremental. Preservar versão da fórmula, parâmetros e janela de dados em cada resultado reproduzível.
 

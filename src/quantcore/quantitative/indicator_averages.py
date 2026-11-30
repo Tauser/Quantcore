@@ -41,7 +41,7 @@ def _weighted(values: tuple[Decimal, ...]) -> Decimal:
     )
 
 
-def _smooth(
+def smooth(
     values: tuple[Decimal, ...], period: int, *, wilder: bool = False
 ) -> tuple[Decimal, ...]:
     if len(values) < period:
@@ -77,10 +77,10 @@ def compute(
         fast, slow, signal = (int(parameters[key]) for key in ("fast", "slow", "signal"))
         if not fast < slow:
             raise ValueError("MACD requires fast < slow")
-        short = _smooth(prices, fast)
-        long = _smooth(prices, slow)
+        short = smooth(prices, fast)
+        long = smooth(prices, slow)
         spread = tuple(left - right for left, right in zip(short[slow - fast :], long, strict=True))
-        signal_value = _smooth(spread, signal)[-1]
+        signal_value = smooth(spread, signal)[-1]
         return {"macd": spread[-1], "signal": signal_value, "histogram": spread[-1] - signal_value}
     period = int(parameters["period"])
     if len(prices) < period:
@@ -91,11 +91,11 @@ def compute(
         return {"value": _weighted(prices[-period:])}
     if name == "hma":
         return {"value": _hull(prices, period)}
-    first = _smooth(prices, period, wilder=name == "rma")
+    first = smooth(prices, period, wilder=name == "rma")
     if name in ("ema", "rma"):
         return {"value": first[-1]}
-    second = _smooth(first, period)
+    second = smooth(first, period)
     if name == "dema":
         return {"value": 2 * first[-1] - second[-1]}
-    third = _smooth(second, period)
+    third = smooth(second, period)
     return {"value": 3 * (first[-1] - second[-1]) + third[-1]}
