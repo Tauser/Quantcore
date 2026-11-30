@@ -7,6 +7,7 @@ import signal
 import sqlite3
 from dataclasses import asdict
 from datetime import datetime
+from math import isfinite
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
@@ -14,6 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.logging import create_logger
 from quantcore.market_data.binance import BinanceError, BinanceSpotClient, SpotInterval
+from quantcore.market_data.clock import ClockOptions
 from quantcore.market_data.ingestion import collect_candles
 from quantcore.market_data.sqlite import CandleStoreError, SQLiteCandleStore
 from quantcore.market_data.streaming import BinanceKlineCollector, StreamOptions
@@ -47,6 +49,8 @@ async def _run(args: argparse.Namespace, settings: Settings) -> None:
 
         store = await asyncio.to_thread(SQLiteCandleStore, args.database)
         if args.command == "stream":
+            if args.duration is not None and (not isfinite(args.duration) or args.duration <= 0):
+                raise ValueError("stream duration must be finite and positive")
             options = StreamOptions(
                 reconnect_initial=args.reconnect_initial,
                 reconnect_max=args.reconnect_max,
@@ -57,6 +61,15 @@ async def _run(args: argparse.Namespace, settings: Settings) -> None:
                 supervision_interval=args.supervision_interval,
                 rest_settle_seconds=args.rest_settle_seconds,
                 initial_candles=args.initial_candles,
+                series_silence=args.series_silence,
+                clock=ClockOptions(
+                    interval=args.clock_interval,
+                    warn_offset_ms=args.clock_warn_offset_ms,
+                    max_offset_ms=args.clock_max_offset_ms,
+                    max_uncertainty_ms=args.clock_max_uncertainty_ms,
+                    jump_ms=args.clock_jump_ms,
+                    future_ms=args.clock_future_ms,
+                ),
             )
             intervals = [SpotInterval.parse(value) for value in args.interval]
             if len(args.symbol) * len(intervals) > MAX_STREAMS:
@@ -71,9 +84,12 @@ async def _run(args: argparse.Namespace, settings: Settings) -> None:
             previous = signal.signal(
                 signal.SIGTERM, lambda *_args: loop.call_soon_threadsafe(stop.set)
             )
+            timer = loop.call_later(args.duration, stop.set) if args.duration is not None else None
             try:
                 await collector.run(stop)
             finally:
+                if timer is not None:
+                    timer.cancel()
                 signal.signal(signal.SIGTERM, previous)
             return
         result = await collect_candles(
@@ -124,6 +140,16 @@ def main() -> int:
     stream.add_argument("--supervision-interval", type=float, default=defaults.supervision_interval)
     stream.add_argument("--rest-settle-seconds", type=float, default=defaults.rest_settle_seconds)
     stream.add_argument("--initial-candles", type=int, default=defaults.initial_candles)
+    stream.add_argument("--series-silence", type=float, default=defaults.series_silence)
+    stream.add_argument("--duration", type=float, help="stop gracefully after this many seconds")
+    stream.add_argument("--clock-interval", type=float, default=defaults.clock.interval)
+    stream.add_argument("--clock-warn-offset-ms", type=float, default=defaults.clock.warn_offset_ms)
+    stream.add_argument("--clock-max-offset-ms", type=float, default=defaults.clock.max_offset_ms)
+    stream.add_argument(
+        "--clock-max-uncertainty-ms", type=float, default=defaults.clock.max_uncertainty_ms
+    )
+    stream.add_argument("--clock-jump-ms", type=float, default=defaults.clock.jump_ms)
+    stream.add_argument("--clock-future-ms", type=float, default=defaults.clock.future_ms)
     args = parser.parse_args()
     try:
         settings = Settings.from_env()

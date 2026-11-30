@@ -14,12 +14,13 @@ from pydantic import Field, TypeAdapter
 from quantcore.domain.ohlcv import (
     CandleKey,
     CandleObservation,
+    CandleSeries,
     OHLCVCandle,
     OHLCVCandleV2,
     UTCTimestamp,
 )
 
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
 _OBSERVATION: TypeAdapter[CandleObservation] = TypeAdapter(
     Annotated[CandleObservation, Field(discriminator="schema_version")]  # type: ignore[arg-type]
 )
@@ -37,7 +38,11 @@ _CREATE_CANDLES = """
 """
 _BY_SERIES = "venue = ? AND market = ? AND symbol = ? AND timeframe = ?"
 _BY_KEY = f"{_BY_SERIES} AND open_time = ?"
-type Series = tuple[str, str, str, str]
+LATEST_FINAL_SQL = (
+    f"SELECT open_time FROM candles INDEXED BY candles_latest_final WHERE {_BY_SERIES} "
+    "AND json_extract(observation, '$.is_final') = 1 ORDER BY open_time DESC LIMIT 1"
+)
+type Series = CandleSeries
 type Disposition = Literal["inserted", "updated", "duplicate", "late", "regression", "conflict"]
 
 
@@ -61,6 +66,14 @@ class ObservationWrite:
     disposition: Disposition
     conflict: bool = False
     became_final: bool = False
+
+
+@dataclass(frozen=True)
+class SeriesStorage:
+    latest_final_open: datetime | None
+    checkpoint: datetime | None
+    pending_gap_ranges: int
+    conflict_records: int
 
 
 def _time_value(value: datetime) -> str:
@@ -146,6 +159,19 @@ class SQLiteCandleStore:
     def __init__(self, path: Path) -> None:
         self._path = path.resolve()
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        version_info = sqlite3.sqlite_version_info
+        wal_safe = (
+            version_info >= (3, 51, 3)
+            or version_info[:2] == (3, 50)
+            and version_info[2] >= 7
+            or version_info[:2] == (3, 44)
+            and version_info[2] >= 6
+        )
+        journal_mode = "wal" if wal_safe else "delete"
+        self._synchronous = "FULL" if wal_safe else "EXTRA"
+        with closing(self._connect()) as db:
+            if db.execute(f"PRAGMA journal_mode = {journal_mode}").fetchone()[0] != journal_mode:
+                raise CandleStoreError("required SQLite journal mode is unavailable")
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -179,9 +205,8 @@ class SQLiteCandleStore:
                     CREATE INDEX stream_gaps_due
                     ON stream_gaps (venue, market, symbol, timeframe, checked_at, start)
                     """)
-                db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-            elif (
-                version != _SCHEMA_VERSION
+            if (
+                version not in (0, 1, 2, _SCHEMA_VERSION)
                 or db.execute(
                     "SELECT count(*) FROM sqlite_schema WHERE type = 'table' "
                     "AND name IN ('candles', 'candle_conflicts', "
@@ -190,9 +215,66 @@ class SQLiteCandleStore:
                 != 4
             ):
                 raise CandleStoreError("unsupported OHLCV database schema version")
+            if version < _SCHEMA_VERSION:
+                db.execute("""
+                    CREATE INDEX candles_latest_final
+                    ON candles (venue, market, symbol, timeframe, open_time)
+                    WHERE json_extract(observation, '$.is_final') = 1
+                    """)
+                db.execute("""
+                    CREATE INDEX candle_conflicts_series ON candle_conflicts (
+                        json_extract(incoming, '$.key.venue'),
+                        json_extract(incoming, '$.key.market'),
+                        json_extract(incoming, '$.key.symbol'),
+                        json_extract(incoming, '$.key.timeframe')
+                    )
+                    """)
+                db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
 
     def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._path, timeout=5.0)
+        db = sqlite3.connect(self._path, timeout=5.0)
+        try:
+            db.execute(f"PRAGMA synchronous = {self._synchronous}")
+        except sqlite3.Error:
+            db.close()
+            raise
+        return db
+
+    def storage_bytes(self) -> int:
+        total = 0
+        for path in (self._path, self._path.with_name(self._path.name + "-wal")):
+            try:
+                total += path.stat().st_size
+            except FileNotFoundError:
+                continue
+        return total
+
+    def series_storage(self, series: Iterable[Series]) -> dict[Series, SeriesStorage]:
+        status: dict[Series, SeriesStorage] = {}
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN")
+            for key in series:
+                final, checkpoint, gaps, conflicts = db.execute(
+                    f"""
+                    SELECT
+                        ({LATEST_FINAL_SQL}),
+                        (SELECT next_open FROM stream_checkpoints WHERE {_BY_SERIES}),
+                        (SELECT count(*) FROM stream_gaps WHERE {_BY_SERIES}),
+                        (SELECT count(*) FROM candle_conflicts WHERE
+                            json_extract(incoming, '$.key.venue') = ? AND
+                            json_extract(incoming, '$.key.market') = ? AND
+                            json_extract(incoming, '$.key.symbol') = ? AND
+                            json_extract(incoming, '$.key.timeframe') = ?)
+                    """,
+                    (*key, *key, *key, *key),
+                ).fetchone()
+                status[key] = SeriesStorage(
+                    _TIMESTAMP.validate_python(final) if final else None,
+                    _TIMESTAMP.validate_python(checkpoint) if checkpoint else None,
+                    gaps,
+                    conflicts,
+                )
+        return status
 
     def write_page(self, candles: Iterable[OHLCVCandle]) -> StoreWrite:
         outcomes = self._write(candles, legacy=True)
@@ -303,11 +385,7 @@ class SQLiteCandleStore:
 
     def latest_final_open(self, series: Series) -> datetime | None:
         with closing(self._connect()) as db:
-            row = db.execute(
-                f"SELECT open_time FROM candles WHERE {_BY_SERIES} "
-                "AND json_extract(observation, '$.is_final') = 1 ORDER BY open_time DESC LIMIT 1",
-                series,
-            ).fetchone()
+            row = db.execute(LATEST_FINAL_SQL, series).fetchone()
         return _TIMESTAMP.validate_python(row[0]) if row else None
 
     def checkpoint(self, series: Series) -> datetime | None:
@@ -327,13 +405,21 @@ class SQLiteCandleStore:
                 (*series, _time_value(next_open)),
             )
 
-    def due_gap(self, series: Series, due: datetime) -> tuple[datetime, datetime, datetime] | None:
+    def due_gap(
+        self, series: Series, due: datetime, *, observed_at: datetime | None = None
+    ) -> tuple[datetime, datetime, datetime] | None:
         with closing(self._connect()) as db:
             row = db.execute(
                 f"SELECT start, end, checked_at FROM stream_gaps WHERE {_BY_SERIES} "
                 "AND checked_at <= ? ORDER BY checked_at, start LIMIT 1",
                 (*series, _time_value(due)),
             ).fetchone()
+            if row is None and observed_at is not None:
+                row = db.execute(
+                    f"SELECT start, end, checked_at FROM stream_gaps WHERE {_BY_SERIES} "
+                    "AND checked_at > ? ORDER BY checked_at, start LIMIT 1",
+                    (*series, _time_value(observed_at)),
+                ).fetchone()
         if row is None:
             return None
         start, end, checked = row

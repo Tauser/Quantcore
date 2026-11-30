@@ -167,6 +167,13 @@ class KlinePage:
     duplicates: int
 
 
+@dataclass(frozen=True)
+class ServerClockReading:
+    exchange_at: datetime
+    received_at: datetime
+    request_rtt_ms: float
+
+
 def _utc_ms(value: object) -> datetime:
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
         raise BinanceDataError("invalid Binance millisecond timestamp")
@@ -207,7 +214,7 @@ class BinanceSpotClient:
 
     async def _get(
         self, resource: str, params: dict[str, str | int] | None = None
-    ) -> tuple[object, datetime]:
+    ) -> tuple[object, datetime, float]:
         for attempt in range(self._settings.max_retries + 1):
             await self._limiter.acquire(
                 resource,
@@ -217,6 +224,7 @@ class BinanceSpotClient:
             status: int | None = None
             retry_after: int | None = None
             try:
+                started = monotonic()
                 response = await self._http.get(resource, params=params)
             except httpx.TransportError:
                 pass
@@ -224,8 +232,9 @@ class BinanceSpotClient:
                 status = response.status_code
                 if status == 200:
                     collected_at = datetime.now(UTC)
+                    request_rtt_ms = (monotonic() - started) * 1_000
                     try:
-                        return response.json(), collected_at
+                        return response.json(), collected_at, request_rtt_ms
                     except ValueError, RecursionError:
                         raise BinanceDataError(f"invalid JSON from Binance {resource}") from None
                 retry_after = _retry_after(response)
@@ -259,7 +268,7 @@ class BinanceSpotClient:
             params["permissions"] = "SPOT"
         else:
             params["symbol"] = source_symbol
-        payload, _ = await self._get(EXCHANGE_INFO, params)
+        payload, _, _ = await self._get(EXCHANGE_INFO, params)
         try:
             symbols = _ExchangeInfo.model_validate(payload).symbols
         except ValidationError:
@@ -303,10 +312,14 @@ class BinanceSpotClient:
         return exchange_time
 
     async def server_clock(self) -> tuple[datetime, datetime]:
-        payload, received_at = await self._get(SERVER_TIME)
+        reading = await self.server_clock_reading()
+        return reading.exchange_at, reading.received_at
+
+    async def server_clock_reading(self) -> ServerClockReading:
+        payload, received_at, rtt_ms = await self._get(SERVER_TIME)
         if not isinstance(payload, dict):
             raise BinanceDataError("invalid Binance time payload")
-        return _utc_ms(payload.get("serverTime")), received_at
+        return ServerClockReading(_utc_ms(payload.get("serverTime")), received_at, rtt_ms)
 
     async def kline_page(
         self,
@@ -323,7 +336,7 @@ class BinanceSpotClient:
             raise ValueError("symbol must have a compatible Binance Spot mapping")
         if type(limit) is not int or not 1 <= limit <= 1000 or not 0 <= start_ms < stop_ms:
             raise ValueError("invalid Binance kline page bounds")
-        payload, collected_at = await self._get(
+        payload, collected_at, _ = await self._get(
             KLINES,
             {
                 "symbol": symbol.source_symbol,

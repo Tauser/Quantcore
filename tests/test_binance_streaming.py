@@ -22,9 +22,11 @@ from quantcore.market_data.binance import (
     BinanceSpotClient,
     KlinePage,
     RestRateLimiter,
+    ServerClockReading,
     SpotInterval,
     SpotSymbol,
 )
+from quantcore.market_data.clock import ClockOptions
 from quantcore.market_data.sqlite import SQLiteCandleStore
 from quantcore.market_data.streaming import BinanceKlineCollector, StreamOptions, _RestartConnection
 from quantcore.market_data.websocket import KlineStream, decode_frame, normalize_message
@@ -274,7 +276,7 @@ def test_migrates_v1_without_rewriting_rows_and_bounds_reads(tmp_path: Path) -> 
     with pytest.raises(ValueError):
         store.read_series(*STREAM.series, start=at(1), end=at(1))
     with closing(sqlite3.connect(path)) as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (2,)
+        assert db.execute("PRAGMA user_version").fetchone() == (3,)
         assert db.execute("SELECT observation FROM candles ORDER BY open_time").fetchone() == (
             first.model_dump_json(),
         )
@@ -310,8 +312,8 @@ class SyntheticRest(BinanceSpotClient):
         self.first_request = asyncio.Event()
         self.resume = asyncio.Event()
 
-    async def server_clock(self) -> tuple[datetime, datetime]:
-        return self.time + timedelta(milliseconds=250), self.time
+    async def server_clock_reading(self) -> ServerClockReading:
+        return ServerClockReading(self.time + timedelta(milliseconds=250), self.time, 0)
 
     async def kline_page(
         self,
@@ -329,7 +331,13 @@ class SyntheticRest(BinanceSpotClient):
         await self.resume.wait()
         return KlinePage(
             tuple(
-                candle
+                candle.model_copy(
+                    update={
+                        "provenance": candle.provenance.model_copy(
+                            update={"collected_at": self.time}
+                        )
+                    }
+                )
                 for offset, candle in sorted(self.candles.items())
                 if start_ms <= ms(at(offset)) < stop_ms
             ),
@@ -371,7 +379,12 @@ async def test_bootstrap_receives_before_rest_and_recovers_missing_ranges_on_rec
         store,
         [STREAM],
         LOGGER,
-        StreamOptions(reconnect_initial=0.001, reconnect_max=0.001, supervision_interval=0.05),
+        StreamOptions(
+            reconnect_initial=0.001,
+            reconnect_max=0.001,
+            supervision_interval=0.05,
+            clock=ClockOptions(interval=0.05, jump_ms=110_000),
+        ),
         connector=connect,
         connection_limiter=ImmediateAttempts(),
         now=lambda: rest_source.time,

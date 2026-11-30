@@ -202,3 +202,4 @@ class OHLCVCandleV2(_OHLCV):
 
 
 type CandleObservation = OHLCVCandle | OHLCVCandleV2
+type CandleSeries = tuple[str, str, str, str]
