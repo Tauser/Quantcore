@@ -5,16 +5,17 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 - Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
   sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
 - Gate 1.6 aprovado para a transição restrita à F2.1 em branch dependente.
-  Candles Spot e trades de microestrutura seguem bloqueados para consumo
-  confirmatório. [Auditoria](docs/reviews/phase1.6-market-data.md)
+  Candles Spot seguem bloqueados para consumo confirmatório.
+  [Auditoria](docs/reviews/phase1.6-market-data.md)
 - F2.1 verificada na branch `codex/quantitative-foundation`. O gate passou
   com 320 testes e o smoke confirmou 110 médias com dados reais.
   [Auditoria](docs/reviews/phase2.1-quantitative-foundation.md)
 - F2.2 verificada na branch `codex/technical-indicators`. O catálogo tem
   44 indicadores, gate com 406 testes e smoke de 524 resultados reais.
   [Auditoria](docs/reviews/phase2.2-technical-indicators.md)
-- A entrada da F2.3 depende da correção de conflitos de trades e da
-  verificação de cobertura causal de trades e book.
+- Entrada da F2.3 verificada. Corrigido o conflito retroativo dos trades
+  e reconstruídos 379 estados de book. A fase segue em andamento.
+  [Auditoria](docs/reviews/phase2.3-market-data-entry.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

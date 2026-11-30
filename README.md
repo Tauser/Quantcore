@@ -183,9 +183,10 @@ um mercado e aceita mais de um símbolo.
 - Em `read`, passe `--after` com o último `cursor` devolvido para avançar a
   página. `--start` e `--end` filtram a hora UTC de recebimento.
   Use `--as-of` com um horário ISO 8601 com fuso em consultas de auditoria.
-  Conflitos tardios podem alterar cortes anteriores de trades e candles Spot.
-  O uso confirmatório dessas séries está bloqueado até a correção.
-  [Auditoria 1.6](docs/reviews/phase1.6-market-data.md)
+  Conflitos novos de trades só afetam o corte quando têm recibo pós-commit
+  disponível. Verifique pendências e cobertura de cada feed. A limitação
+  de revisão dos candles Spot segue registrada na auditoria.
+  [Auditoria de entrada 2.3](docs/reviews/phase2.3-market-data-entry.md)
 - `book-status` consulta o estado atual e só mostra preços se a última
   atualização estiver sincronizada, qualificada, persistida e dentro
   de `--max-age`. A consulta histórica `read` expõe snapshots, deltas

@@ -1,10 +1,12 @@
 """SQLite ledger for trade identities, recoverable ID gaps and book generations."""
 
+import sqlite3
 from collections.abc import Callable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from hashlib import sha256
+from pathlib import Path
 from typing import Literal
 
 from pydantic import TypeAdapter
@@ -24,6 +26,8 @@ from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.market_data.sqlite import SQLiteCandleStore, _time_value
 
 _STAMP = TypeAdapter(UTCTimestamp)
+type _TradeKey = tuple[str, str, str, str]
+type _ConflictKey = tuple[str, str, str, str, str]
 
 
 def trade_id(data: Trade | AggregateTrade) -> int:
@@ -40,6 +44,10 @@ class BatchResult:
 
 
 class SQLiteMicroStore(SQLiteCandleStore):
+    def __init__(self, path: Path) -> None:
+        super().__init__(path)
+        self.initialize_micro()
+
     def initialize_micro(self) -> None:
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -65,6 +73,7 @@ class SQLiteMicroStore(SQLiteCandleStore):
                     high INTEGER NOT NULL, PRIMARY KEY(market, symbol, kind)
                 ) WITHOUT ROWID
             """)
+
             db.execute("""
                 CREATE TABLE IF NOT EXISTS micro_trade_gaps_v1 (
                     market TEXT NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL,
@@ -79,6 +88,18 @@ class SQLiteMicroStore(SQLiteCandleStore):
                     PRIMARY KEY(market, symbol, kind, event_key, digest)
                 ) WITHOUT ROWID
             """)
+            # This ledger shares user_version=3 with the candle store. Existing
+            # conflict rows have no post-commit receipt and must stay quarantined.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(micro_trade_conflicts_v1)")}
+            if "legacy_quarantine" not in columns:
+                db.execute("""
+                    ALTER TABLE micro_trade_conflicts_v1 ADD COLUMN legacy_quarantine
+                    INTEGER NOT NULL DEFAULT 1 CHECK (legacy_quarantine IN (0,1))
+                """)
+                db.execute(
+                    "ALTER TABLE micro_trade_conflicts_v1 ADD COLUMN first_precommit_at TEXT"
+                )
+                db.execute("ALTER TABLE micro_trade_conflicts_v1 ADD COLUMN committed_at TEXT")
 
     def trade_progress(
         self,
@@ -111,6 +132,7 @@ class SQLiteMicroStore(SQLiteCandleStore):
     ) -> BatchResult:
         inserted, duplicates, gaps, late, conflicts = 0, 0, 0, 0, 0
         eligible: list[tuple[int, str]] = []
+        conflict_receipts: list[tuple[_ConflictKey, str]] = []
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             progress: dict[tuple[str, str, str], int] = {}
@@ -134,15 +156,9 @@ class SQLiteMicroStore(SQLiteCandleStore):
                         ]
                         if any(not _compatible(old, row) for old in originals):
                             conflicts += 1
-                            payload = row.model_dump_json()
-                            content = repr((row.provenance.event_at, row.data.model_dump()))
-                            db.execute(
-                                """
-                                INSERT INTO micro_trade_conflicts_v1 VALUES (?, ?, ?, ?, ?, ?)
-                                ON CONFLICT DO NOTHING
-                            """,
-                                (*identity, sha256(content.encode()).hexdigest(), payload),
-                            )
+                            receipt = _record_conflict(db, identity, row)
+                            if receipt is not None:
+                                conflict_receipts.append(receipt)
                             continue
                         existing = next(
                             (copy for copy in copies if copy[1] == provenance.quality), None
@@ -233,7 +249,7 @@ class SQLiteMicroStore(SQLiteCandleStore):
                 ((*series, high) for series, high in progress.items()),
             )
             db.commit()
-            if eligible and (stamp := release()) is not None:
+            if (eligible or conflict_receipts) and (stamp := release()) is not None:
                 durable = _time_value(stamp)
                 db.executemany(
                     """
@@ -241,6 +257,14 @@ class SQLiteMicroStore(SQLiteCandleStore):
                     WHERE id=? AND committed_at IS NULL AND ?<=?
                 """,
                     ((durable, identifier, earliest, durable) for identifier, earliest in eligible),
+                )
+                db.executemany(
+                    """
+                    UPDATE micro_trade_conflicts_v1 SET committed_at=?
+                    WHERE market=? AND symbol=? AND kind=? AND event_key=? AND digest=?
+                        AND legacy_quarantine=0 AND committed_at IS NULL AND ?<=?
+                    """,
+                    ((durable, *key, earliest, durable) for key, earliest in conflict_receipts),
                 )
         return BatchResult(inserted, duplicates, gaps, late, conflicts)
 
@@ -276,8 +300,10 @@ class SQLiteMicroStore(SQLiteCandleStore):
                     SELECT 1 FROM micro_trade_conflicts_v1 AS c
                     WHERE c.market=micro_events_v1.market AND c.symbol=micro_events_v1.symbol
                         AND c.kind=micro_events_v1.kind AND c.event_key=micro_events_v1.event_key
+                        AND (c.legacy_quarantine=1 OR c.committed_at<=?)
                 )
             """)
+            params.append(_time_value(as_of))
         with closing(self._connect()) as db:
             rows = db.execute(
                 "SELECT id, observation, committed_at FROM micro_events_v1 WHERE "
@@ -333,6 +359,44 @@ class SQLiteMicroStore(SQLiteCandleStore):
                 reason="stale_or_unqualified",
             )
         return state
+
+
+def _record_conflict(
+    db: sqlite3.Connection, identity: _TradeKey, row: MicroObservation
+) -> tuple[_ConflictKey, str] | None:
+    precommit = row.provenance.precommit_at
+    earliest = _time_value(precommit) if precommit is not None else None
+    existing = db.execute(
+        """
+        SELECT digest, observation, legacy_quarantine, first_precommit_at, committed_at
+        FROM micro_trade_conflicts_v1 WHERE market=? AND symbol=? AND kind=? AND event_key=?
+        """,
+        identity,
+    )
+    for digest, observation, legacy, first, committed in existing:
+        old = MicroObservation.model_validate_json(observation)
+        # Compare domain values: a retry can use a different transport, clock
+        # or Decimal scale without changing the reported trade.
+        if (
+            old.instrument == row.instrument
+            and old.provenance.event_at == row.provenance.event_at
+            and old.data == row.data
+        ):
+            if legacy or committed is not None or first is None or earliest is None:
+                return None
+            return (*identity, digest), max(first, earliest)
+    content = repr((row.instrument.model_dump(), row.provenance.event_at, row.data.model_dump()))
+    key: _ConflictKey = (*identity, sha256(content.encode()).hexdigest())
+    db.execute(
+        """
+        INSERT INTO micro_trade_conflicts_v1
+            (market, symbol, kind, event_key, digest, observation, legacy_quarantine,
+             first_precommit_at)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+        """,
+        (*key, row.model_dump_json(exclude={"provenance": {"committed_at"}}), earliest),
+    )
+    return (key, earliest) if earliest is not None else None
 
 
 def _event_key(row: MicroObservation) -> str:

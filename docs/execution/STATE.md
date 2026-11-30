@@ -9,22 +9,24 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 - **Gate da migração** `scripts/check.py` no venv do Windows, Python 3.14.4.
   Ruff lint e formato, mypy, 196 testes, pip check e validação estática de 19
   perfis e oito skills aprovados. [Auditoria](../reviews/manager-pack-migration.md)
-- **Branch atual** `codex/technical-indicators`, a partir do checkpoint
-  de continuidade `0548efd`, confirmado no origin.
+- **Branch atual** `codex/orderflow-microstructure-metrics`, a partir da F2.2
+  em `f81c063`, confirmada no origin.
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Qualificar a entrada da [F2.3](../roadmap/prompts/02.3-orderflow-microstructure.md).
-  Corrigir conflitos retroativos de trades e verificar cobertura causal de
-  trades e book antes de aprovar consumo confirmatório.
+- **Próxima ação** Implementar métricas observadas da [F2.3](../roadmap/prompts/02.3-orderflow-microstructure.md).
+  Usar as amostras verificadas por feed e conservar limites de cobertura.
+- **Entrada 2.3** Correção do conflito retroativo para trades e trades agregados.
+  Gate com 413 testes. Reproduzidos 379 estados de book em quatro séries.
+  [Auditoria](../reviews/phase2.3-market-data-entry.md)
 - **Gate 2.2** 44 indicadores em quatro famílias. Gate completo com 406 testes
   e smoke de 524 resultados USD‑M em duas cadências. [Auditoria](../reviews/phase2.2-technical-indicators.md)
 - **Gate 1.6** Verificado para transição restrita. Confirmados 68 candles
   legados fora de ordem e 118 candles USD‑M elegíveis no smoke. Os candles
-  Spot e trades de microestrutura ficam bloqueados para consumo confirmatório
-  até corrigir conflitos tardios. [Auditoria](../reviews/phase1.6-market-data.md)
+  Spot ficaram bloqueados para consumo confirmatório. O bloqueio de trades
+  foi tratado na entrada da F2.3. [Auditoria 1.6](../reviews/phase1.6-market-data.md)
 - **Gate 2.1** Python 3.14.4 no Windows, 320 testes, Ruff lint e formato,
   mypy, pip check e validação estática do harness aprovados. 110 médias
   verificadas em snapshots reais e benchmark sintético registrado.
@@ -41,5 +43,5 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 | 01.6 | verified (transição restrita) | `ccd756a` no origin | [Auditoria](../reviews/phase1.6-market-data.md) | Consumo confirmatório limitado a USD‑M final qualificado |
 | 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
-| 02.3 | blocked | — | [Gate de entrada](../roadmap/prompts/02.3-orderflow-microstructure.md) | Corrigir conflito retroativo e verificar dados micro elegíveis |
+| 02.3 | in_progress | `codex/orderflow-microstructure-metrics` | [Entrada verificada](../reviews/phase2.3-market-data-entry.md) | Métricas e gate integrado pendentes |
 | 02.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

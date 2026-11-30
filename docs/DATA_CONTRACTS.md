@@ -250,13 +250,18 @@ mesmo quando a mesma identidade ganha uma entrega qualificada.
 
 Spot e USD‑M mantêm a disponibilidade pré-commit do respectivo contrato.
 A Fase 1.5 acrescenta evidência efetiva separada. Bases antigas sem evidência
-de commit ficam excluídas das consultas confirmatórias. A consulta Spot
-usa a revisão corrente e exclui todos os conflitos registrados, mesmo após
-o corte solicitado. A consulta de trades de microestrutura tem a mesma
-restrição temporal nos conflitos. O modo auditoria também lê revisões finais
-Spot substituídas. O consumo confirmatório dessas séries está bloqueado.
-O gate 1.6 qualificou apenas dois snapshots de candles finais USD‑M para
-o smoke da F2.1. [Auditoria e critérios](reviews/phase1.6-market-data.md)
+de commit ficam excluídas das consultas confirmatórias. A consulta de candles
+Spot usa a revisão corrente e exclui conflitos descobertos depois do corte.
+O modo auditoria também lê revisões finais Spot substituídas. O consumo
+confirmatório de candles Spot segue bloqueado.
+[Auditoria 1.6](reviews/phase1.6-market-data.md)
+
+Nos trades, a F2.3 acrescenta recibo pós-commit da divergência. Conflitos
+novos com recibo afetam cortes iguais ou posteriores à disponibilidade
+efetiva. Conflitos legados sem timestamp ficam em quarentena em todos os
+cortes. Pendências novas sem recibo ficam no ledger e não alteram a visão
+do corte. Para métricas confirmatórias, verifique o ledger, a qualificação
+e a cobertura de cada feed. [Auditoria de entrada 2.3](reviews/phase2.3-market-data-entry.md)
 
 ### Estatísticas OHLCV
 
