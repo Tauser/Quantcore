@@ -283,3 +283,19 @@ em linhas válidas e referências visíveis no corte. Guardar `as_of` junto do
 resultado. O campo `available_at` de um resultado válido registra a
 disponibilidade máxima de seus insumos, distinta do horário de computação.
 [Fórmulas e limites](QUANTITATIVE_MODELS.md#métricas-fundamentais-v1)
+
+## Candles de entrada e saídas de indicadores
+
+`IndicatorBar` representa um candle final qualificado pelo chamador. A
+abertura precede o fechamento, que ocorre até a disponibilidade efetiva.
+Preços e volumes são Decimal exato. Os volumes distinguem base e cotação.
+O chamador garante uma única identidade de série, cadência contínua,
+sequência e resolução de conflitos para o corte. Para médias e MACD, o
+fechamento segue a faixa numérica da F2.1.
+
+`IndicatorResult` registra indicador, versão, parâmetros, série, janela,
+corte, qualidade e referências. Resultados válidos têm componentes, unidades
+e disponibilidade calculada a partir do maior carimbo do segmento. Estados
+de aquecimento, lacuna, erro de domínio ou indisponibilidade têm componentes
+ausentes. O zero calculado de um histograma válido permanece um valor.
+[Indicadores e convenções](QUANTITATIVE_MODELS.md#indicadores-técnicos-v1-disponíveis)

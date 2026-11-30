@@ -43,7 +43,46 @@ qualificada. Reenviar a mesma última posição é idempotente. Os cortes são
 monotônicos e a cobertura depende da primeira posição com evidência visível.
 Lote usa a mesma sequência de atualizações e cortes do fluxo incremental.
 
-## Indicadores planejados para F2.2
+## Indicadores técnicos v1 disponíveis
+
+`quantcore.quantitative.indicators.REGISTRY` registra fórmula, versão,
+parâmetros padrão e componentes. O motor consome fechamentos qualificados de
+uma série e devolve componentes na unidade de preço dessa série.
+
+| Indicador | Padrão | Inicialização e primeiro resultado |
+| --- | --- | --- |
+| SMA | 20 | Média aritmética dos últimos `p` fechamentos. Requer `p`. |
+| WMA | 20 | Pesos lineares de 1 a `p`, na ordem das observações. Requer `p`. |
+| EMA | 20 | Semente SMA de `p`, seguida de `EMA + 2/(p+1) × (preço − EMA)`. Requer `p`. |
+| RMA | 14 | Semente SMA de `p`, com fator de Wilder `1/p`. Requer `p`. |
+| DEMA | 20 | `2 EMA₁ − EMA₂`, com semente SMA em cada estágio. Requer `2p−1`. |
+| TEMA | 20 | `3 EMA₁ − 3 EMA₂ + EMA₃`, com semente SMA em cada estágio. Requer `3p−2`. |
+| HMA | 20 | WMA sobre `2 WMA(max(1, ⌊p/2⌋)) − WMA(p)`, com janela final `⌊√p⌋`. Requer `p + ⌊√p⌋ − 1`. |
+| MACD | 12/26/9 | Diferença entre as EMAs rápida e lenta, EMA dessa diferença e histograma. Requer `lento + sinal − 1` para entregar os três componentes juntos. |
+
+SMA e WMA reutilizam as fórmulas da F2.1. As recorrências operam com Decimal
+de 50 dígitos significativos, half-even. O teste manual admite desvio
+absoluto de `1e-46` em seus exemplos. A inicialização depende do início do
+segmento. As convenções estão versionadas pelo QuantCore.
+[Catálogo TA-Lib](https://ta-lib.org/functions/)
+
+`IndicatorWindow.advance` recebe candles em cadência fixa, com abertura,
+fechamento e disponibilidade que respeitam o corte. Uma lacuna entre candles
+visíveis retorna `gap` na primeira posição seguinte e inicia outro segmento
+de aquecimento. Candles indisponíveis retornam `unavailable` sem valores
+e referências. O motor só guarda candles disponíveis. Um retry idêntico é
+idempotente. Revisões e chegadas fora da ordem exigem replay.
+
+O lote passa as mesmas atualizações e os mesmos cortes à janela. O método v1
+recalcula o prefixo para preservar as sementes. O histórico usa até 4.096
+candles por segmento por padrão. Ao atingir o limite, o chamador recebe um
+erro explícito e pode selecionar outra capacidade ou outro segmento.
+[Validação do recorte](reviews/phase2.2-moving-averages.md)
+
+## Catálogo previsto da F2.2
+
+O catálogo completo e suas dependências constam no
+[planejamento da F2.2](roadmap/prompts/02.2-technical-indicators.md).
 
 | Família | Catálogo planejado |
 | --- | --- |

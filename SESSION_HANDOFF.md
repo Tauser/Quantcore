@@ -8,8 +8,11 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
   Candles Spot e trades de microestrutura seguem bloqueados para consumo
   confirmatório. [Auditoria](docs/reviews/phase1.6-market-data.md)
 - F2.1 verificada na branch `codex/quantitative-foundation`. O gate passou
-  com 320 testes e o smoke confirmou 110 médias com dados reais. O próximo
-  incremento elegível é 2.2. [Auditoria](docs/reviews/phase2.1-quantitative-foundation.md)
+  com 320 testes e o smoke confirmou 110 médias com dados reais.
+  [Auditoria](docs/reviews/phase2.1-quantitative-foundation.md)
+- F2.2 em andamento na branch `codex/technical-indicators`. O recorte de
+  médias e MACD passou com 336 testes. Retomar pelos indicadores restantes.
+  [Auditoria](docs/reviews/phase2.2-moving-averages.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
