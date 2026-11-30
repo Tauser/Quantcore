@@ -60,8 +60,29 @@ velas finais interrompe a página e preserva o dado existente.
 
 Timeout, tentativas, backoff e peso local por minuto são configurados pelas
 variáveis `QUANTCORE_BINANCE_*` da [.env.example](.env.example). O limite local é
-por instância de cliente, enquanto a Binance contabiliza o peso por IP. O smoke
-Binance exige rede e é executado separadamente do gate determinístico.
+compartilhado pelos clientes REST no processo. A Binance contabiliza o peso por IP.
+
+### Coleta contínua
+
+```powershell
+.\.venv\Scripts\python.exe -m quantcore.market_data stream --symbol BTC/USDT --symbol ETH/USDT --interval 1m --interval 5m --database data/market.sqlite3
+.\.venv\Scripts\python.exe -m quantcore.market_data stream --help
+.\.venv\Scripts\python.exe scripts/smoke_binance_stream.py
+```
+
+Cada símbolo é combinado com cada intervalo. O coletor assina o WebSocket antes
+do backfill, mantém a série atualizada no SQLite e recupera candles fechados
+via REST. O banco da Fase 1.1 é migrado na primeira abertura. Use Ctrl+C para
+fechar a conexão e drenar a fila já aceita. Em ambientes que entregam SIGTERM
+ao Python, o sinal também inicia o encerramento gracioso.
+
+`--reconnect-initial` e `--reconnect-max` controlam o backoff.
+`--queue-size`, `--frame-queue` e `--queue-timeout` limitam os buffers e a
+espera sob saturação. `--receive-timeout` controla a detecção de inatividade.
+`--supervision-interval` controla a espera entre ciclos de recuperação.
+`--initial-candles` define a retrospectiva inicial e
+`--rest-settle-seconds` define a espera mínima para candidatos REST a final.
+Os smokes públicos são explícitos e exigem rede. [Política de dados](docs/DATA_CONTRACTS.md#ohlcv-v2--streaming-binance-spot)
 
 ## Organização
 

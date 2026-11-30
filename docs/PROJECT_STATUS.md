@@ -8,7 +8,7 @@ no máximo e profundidade um. Os 19 perfis foram preservados. Estado compacto e
 validação da entrega mais recente: [SESSION_HANDOFF.md](../SESSION_HANDOFF.md).
 
 Fase 0 implementada e validada localmente com as limitações operacionais abaixo.
-Fase 1.1 implementada e validada com Binance Spot REST público. Os próximos
+Fases 1.1 e 1.2 implementadas e validadas com Binance Spot público. Os próximos
 incrementos da Fase 1 e as fases 2–9 estão planejados.
 
 ## Entregas
@@ -38,8 +38,7 @@ dos TOML na sessão atual não é observável pela ferramenta de colaboração; 
 foram executados explicitamente com modelos e instruções solicitados. Uma nova sessão
 deve confirmar reconhecimento dos perfis. Não houve substituição silenciosa de modelo.
 
-Próximo incremento planejado é a Fase 1.2, streaming e recuperação contínua.
-O início depende de autorização. [Backlog](BACKLOG.md)
+Os incrementos seguintes aguardam autorização. [Backlog](BACKLOG.md)
 
 ## Expansão do planejamento de inteligência de mercado
 
@@ -84,3 +83,39 @@ O início depende de autorização. [Backlog](BACKLOG.md)
   de calendário mensal, as cotas distribuídas por IP e o armazenamento de
   versões históricas ficam fora deste incremento. O banco do smoke é temporário.
   [Contratos](DATA_CONTRACTS.md) · [Uso local](../README.md#coletar-binance-spot)
+
+## Fase 1.2 — Real-Time Market Data
+
+- Coletor WebSocket assíncrono e configurável em
+  `src/quantcore/market_data/{websocket,streaming}.py`, exposto pelo comando
+  `python -m quantcore.market_data stream`. A assinatura precede a recuperação
+  REST. Filas limitadas, reconexão com jitter, supervisão e logs JSON operam
+  no processo. [Uso local](../README.md#coleta-contínua)
+- O SQLite v2 migra a base da Fase 1.1, mantém leituras OHLCV v1 e grava
+  OHLCV v2 com relógios independentes. Consultas têm recorte e limite.
+  A recuperação trabalha por páginas, mantém lacunas pendentes entre
+  reinícios e registra divergências REST/WebSocket. O limitador REST é
+  compartilhado pelos clientes do processo. [Contratos](DATA_CONTRACTS.md)
+  · [ADR 0003](adr/0003-binance-spot-streaming.md)
+- Gate em Windows com Python 3.14.4. O comando
+  `.\.venv\Scripts\python.exe scripts/check.py` encerrou com código 0.
+  Passaram **149 testes**, incluindo 29 casos novos sem rede, Ruff lint e
+  formatação, mypy, pip check e a validação de 19 perfis e oito referências
+  de skills. O comando `stream --help` exibiu os parâmetros de operação.
+- Smoke público `.\.venv\Scripts\python.exe scripts/smoke_binance_stream.py`
+  em 2026-11-30, código 0. Na execução às 07:46 UTC, BTC/USDT 1m persistiu
+  **dois finais REST e um final explícito WebSocket** em três chaves únicas,
+  reabertas no SQLite temporário. Houve zero falhas de persistência,
+  duplicações, lacunas e eventos inválidos nessa execução. Para o candle de
+  abertura 07:46 UTC, a exchange marcou o evento às 07:47:00.029 UTC, o
+  recebimento local ocorreu às 07:46:49.607039 UTC e a disponibilidade às
+  07:46:49.607268 UTC. A amostra REST de relógio informou **+10.427,1 ms**.
+- Smoke público legado `.\.venv\Scripts\python.exe scripts/smoke_binance.py`
+  às 07:49 UTC, código 0. O catálogo retornou 1.381 símbolos. Cinco candles
+  finais de BTC/USDT 1m foram persistidos em três páginas. O replay conservou
+  as cinco linhas, sem lacunas no recorte.
+- A reconexão, o timeout, o aviso de encerramento, a saturação e os gaps
+  foram exercitados na suíte determinística. O smoke constatou a coleta com
+  a conexão ativa. REST reconstrói finais com carência padrão de 30 segundos,
+  sujeita à publicação da Binance. Limites locais cobrem o processo.
+  O banco mantém a observação corrente e divergências auditadas.

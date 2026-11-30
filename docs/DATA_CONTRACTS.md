@@ -32,10 +32,59 @@ parciais, prevalece a coleta mais recente. Conflitos entre finais ou entre
 parciais com o mesmo horário de coleta abortam a transação da página.
 Trades, order book e métricas de derivativos exigirão contratos próprios.
 
+## OHLCV v2 — streaming Binance Spot
+
+A Fase 1.2 usa `schema_version = "2"` onde registra a cronologia de processamento.
+Mantém os campos, a chave lógica, Decimal exato e a janela semiaberta do v1.
+O SQLite v2 lê ambas as versões. A migração transacional mantém os JSON
+existentes. `read_series(..., start=..., end=..., limit=...)` filtra pela
+abertura em `[start, end)`, em ordem crescente, com limite aplicado pelo SQLite.
+Use os argumentos de período e limite para consultar séries extensas.
+
+| Campo | Semântica |
+| --- | --- |
+| `end_time` | Fim exclusivo da janela. O adaptador soma um milissegundo ao fechamento inclusivo da Binance. |
+| `event_at` | Horário `E` da exchange no WebSocket. REST v2 registra `null`. No v1, o campo está ausente. |
+| `provenance.collected_at` | Horário local de recebimento da mensagem ou da resposta REST, registrado em UTC. |
+| `available_at` | Horário local em que a entrega sai da fila para processamento ou em que a página REST está pronta para processamento. Em SQLite, a observação fica visível após o commit. |
+| `is_final` | No WebSocket vem exclusivamente de `k.x`. Na recuperação REST, é inferido depois de uma carência de 30 s por padrão, usando o menor relógio observado como base. O REST pode publicar dados com atraso maior. |
+
+O coletor informa `exchange_minus_local_ms` da amostra de `/api/v3/time` e
+`latency_ms` como recebimento local menos timestamp do evento. A latência
+observada inclui defasagem dos relógios e pode ser negativa. A amostra de
+relógio inclui o tempo de trânsito. Os horários persistidos são os observados.
+
+### Reconciliação e cobertura
+
+- Para uma mesma chave, um evento WebSocket anterior ao watermark fica
+  atrasado mesmo que chegue depois e se declare final. Replays equivalentes
+  são idempotentes. Uma parcial nunca reabre um final.
+- Conflitos de valores para o mesmo instante WebSocket ou entre finais da
+  mesma origem preservam a observação corrente e registram as duas versões
+  em `candle_conflicts`. Um final explícito WebSocket elegível confirma ou
+  substitui o final inferido REST. Havendo divergência de valores, a versão
+  anterior e a recebida ficam no registro de conflito.
+- REST v2 pode recuperar uma parcial WebSocket após a carência, preservando
+  o watermark original da exchange. REST v1 conserva as regras históricas ao
+  gravar sobre v1. Em uma parcial WebSocket v2, o backfill legado aguarda a
+  confirmação explícita ou a recuperação REST v2.
+- A assinatura precede a primeira consulta de recuperação. A escrita
+  WebSocket continua durante as consultas REST. O progresso por série e
+  as lacunas são duráveis. A supervisão repete lacunas em páginas limitadas e
+  continua escaneando janelas novas. Ausência de publicação pela fonte deixa
+  a lacuna pendente. A recuperação recompõe finais e não restitui parciais.
+
+O contrato corrente preserva volume base OHLCV. Quote asset volume, quantidade
+de trades, volumes taker buy base e quote, IDs do primeiro e do último trade
+WebSocket e campos reservados ficam fora da persistência. Uma extensão futura
+de microestrutura deve versionar unidades, contagens, IDs de origem e
+disponibilidade, com testes de reconciliação antes do primeiro consumidor.
+[ADR 0003](adr/0003-binance-spot-streaming.md)
+
 ## Requisitos para contratos futuros
 
-Os campos abaixo descrevem as necessidades dos novos motores. O contrato OHLCV v1
-continua a ser a referência da fundação. Novos esquemas serão versionados conforme
+Os campos abaixo descrevem as necessidades dos novos motores. OHLCV v1 registra
+a fundação REST e OHLCV v2 registra a cronologia da coleta contínua. Novos esquemas serão versionados conforme
 os primeiros consumidores, com testes de compatibilidade e invariantes.
 
 | Grupo | Campos e semântica planejados |

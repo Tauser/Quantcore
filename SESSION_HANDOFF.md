@@ -2,23 +2,23 @@
 
 Atualizado em 2026-11-30 (America/Sao_Paulo).
 
-- **Estado** Fase 0 preservada. Fase 1.1 concluída com integração pública Binance
-  Spot REST e persistência SQLite. Demais incrementos da Fase 1 seguem planejados.
-- **Entrega** `src/quantcore/market_data` contém cliente assíncrono, CLI, backfill
-  e SQLite. Configuração centralizada, logs JSON, testes isolados e smoke
-  em `scripts/smoke_binance.py`. Contrato OHLCV v1, harness e planejamento
-  multidimensional preservados. [Status](docs/PROJECT_STATUS.md)
-- **Decisões** Paginação por janelas com commits transacionais por página.
-  O replay usa a chave do domínio. Finais idênticos preservam a coleta original
-  e conflitos entre finais interrompem a página. O corte usa o menor horário
-  entre a Binance e o relógio local. [Contratos](docs/DATA_CONTRACTS.md)
-- **Validação** `.\.venv\Scripts\python.exe scripts/check.py` passou no Python
-  3.14.4 com **120 testes**, Ruff, mypy, pip check, 19 perfis e oito referências
-  de skills. Smoke da API retornou health e OpenAPI HTTP 200. Smoke Binance
-  coletou 1.381 símbolos, gravou cinco candles finais em três páginas e manteve
-  cinco registros na reexecução. O comando de backfill foi validado com dados reais.
-- **Limitações** Finalidade REST inferida por horário, peso local por cliente,
-  SQLite com versão corrente da observação e intervalos fixos. O
-  autocarregamento individual dos perfis segue sem confirmação observável.
-- **Próxima tarefa** Aguardar autorização para Fase 1.2, streaming e recuperação
-  contínua. [Backlog](docs/BACKLOG.md)
+- **Estado** Fases 0, 1.1 e 1.2 validadas. O coletor público de klines Binance
+  Spot usa WebSocket, REST e SQLite. [Status](docs/PROJECT_STATUS.md)
+- **Entrega** `src/quantcore/market_data` contém o comando `stream`,
+  a reconexão, a recuperação paginada, as métricas e a migração SQLite v2.
+  A assinatura precede o backfill e a recuperação mantém lacunas duráveis.
+  O contrato distingue relógio da exchange, chegada local e disponibilidade.
+  [Contratos](docs/DATA_CONTRACTS.md) · [Como executar](README.md#coleta-contínua)
+- **Validação** `.\.venv\Scripts\python.exe scripts/check.py` retornou 0
+  no Python 3.14.4, com **149 testes**, Ruff, mypy, pip check, 19 perfis
+  e oito referências de skills. O smoke `scripts/smoke_binance_stream.py`
+  gravou dois finais REST e um WebSocket de BTC/USDT 1m em chaves únicas.
+  O smoke legado `scripts/smoke_binance.py` gravou cinco candles e os
+  preservou no replay. Ambos foram executados com o Python do venv.
+- **Limites** Reconexão e reparo de gaps foram validados sem rede.
+  A recuperação REST usa finalidade inferida após carência de 30 s por
+  padrão. Preserva finais e não recupera o histórico de parciais.
+  A cota local cobre o processo e a Binance aplica a cota por IP.
+  A descoberta de perfis em runtime segue sem confirmação observável.
+- **Próxima tarefa** Aguardar autorização para o próximo incremento.
+  [Backlog](docs/BACKLOG.md)

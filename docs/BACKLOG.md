@@ -1,14 +1,14 @@
 # Backlog priorizado
 
-A ordem abaixo segue dependências técnicas e o [roadmap](ROADMAP.md). A Fase 0 e a Fase 1.1 estão implementadas e validadas. O [status](PROJECT_STATUS.md) registra evidências, limitações e itens planejados.
+A ordem abaixo segue dependências técnicas e o [roadmap](ROADMAP.md). A Fase 0 e as Fases 1.1 e 1.2 estão implementadas e validadas. O [status](PROJECT_STATUS.md) registra evidências, limitações e itens planejados.
 
 | Prioridade e fase | Item | Entrega e evidência esperada |
 | --- | --- | --- |
 | P0 · F0 | Fundação e API & Event inicial | Ambiente Python 3.14, registros de agentes e skills, contratos fundamentais, configurações, logs, liveness e OpenAPI. Registrar resultado do verificador, smoke HTTP e revisão. |
 | P1 · F1.1 · Concluído | Market Data — Binance Spot REST | Catálogo de símbolos negociáveis e backfill OHLCV paginado, UTC, Decimal, procedência, classificação parcial/final, rate limiting por cliente e retry. Smoke público confirmou coleta real. |
 | P1 · F1.1 · Concluído | Market Data — persistência e qualidade REST | SQLite v1 por chave lógica, gravação transacional por página, detecção de gaps e dados desatualizados, deduplicação, tratamento de conflitos e replay idempotente após interrupção. |
-| P1 · F1.2 · Planejado | Market Data — streaming e recuperação contínua | Definir ingestão WebSocket, reconexão e retomada com backfill, integridade da sequência de atualizações e recuperação validada. Aguardar autorização de escopo. |
-| P1 · F1 | Market Data — ampliação do contrato | Trades, order book e spread com critérios de sequência e disponibilidade. Incluir funding, open interest e liquidações quando a fonte e o mercado suportarem. Adotar Bybit, OKX e outras fontes após estabelecer testes reutilizáveis e prioridade de cobertura. |
+| P1 · F1.2 · Concluído | Market Data — streaming e recuperação contínua | CLI assíncrona, armazenamento compatível com OHLCV v1/v2, checkpoint de recuperação, auditoria de conflitos e métricas. Gate offline cobriu reconexão e retomada. Smoke público confirmou finais REST e WebSocket. |
+| P1 · F1 | Market Data — ampliação do contrato | Versionar volumes quote e taker, contagem de trades, unidades e disponibilidade. Definir contratos de trades, order book e spread com critérios de sequência e disponibilidade. Incluir funding, open interest e liquidações quando a fonte e o mercado suportarem. Adotar Bybit, OKX e outras fontes após estabelecer testes reutilizáveis e prioridade de cobertura. |
 | P2 · F2 | Quantitative Engine | Catalogar e validar os indicadores de [modelos quantitativos](QUANTITATIVE_MODELS.md). Demonstrar referência independente e atualização incremental. |
 | P2 · F3 | Market Intelligence Engine | Regimes, força de tendência, volatilidade, suportes e resistências, rompimentos, anomalias, rotação, correlação, dominância, liquidez, desequilíbrio do book e multi-timeframe. Verificar cobertura, alinhamento e disponibilidade dos insumos. |
 | P2 · F3 | MI-01 a MI-04 — Smart Money, Liquidity, Derivatives e Anomaly | Após qualificar trades, book e feeds de derivativos, verificar sequência, convenções, comparabilidade entre venues e falsos positivos. Incorporar fluxos institucionais, ETFs, stablecoins e entidades conforme a cobertura de fontes amadureça. |
