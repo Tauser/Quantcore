@@ -20,3 +20,24 @@ O módulo `quantcore.domain.ohlcv` define `OHLCVCandle` com `schema_version` igu
 | Procedência | `source_symbol`, `resource`, `transport` (`rest` ou `websocket`) e `collected_at` em UTC ficam fora da chave lógica. Na ingestão, preservar a origem e os tempos necessários para auditoria. |
 
 Na Fase 1, o adaptador convertirá símbolos e semântica temporal da fonte. Persistência deverá tratar reenvios e conflitos explicitamente e evitar que um dado parcial substitua uma versão final de forma silenciosa. Trades, order book e métricas de derivativos exigirão contratos próprios.
+
+## Requisitos para contratos futuros
+
+Os campos abaixo descrevem as necessidades dos novos motores. O contrato OHLCV v1
+continua a ser a referência da fundação. Novos esquemas serão versionados conforme
+os primeiros consumidores, com testes de compatibilidade e invariantes.
+
+| Grupo | Campos e semântica planejados |
+| --- | --- |
+| Identidade | Fonte, dataset e versão, ID de origem, instrumento ou entidade, venue, mercado, unidade, janela e revisão. Evidências derivadas referenciam entradas e versão da metodologia. |
+| Cronologia | `event_at` representa ocorrência ou instante de referência, `published_at` é o momento de publicação da versão quando conhecido, `collected_at` é o instante real da coleta e `available_at` é quando aquela versão ficou utilizável no contexto da decisão. |
+| Disponibilidade | A decisão no instante `t` só consome a versão cujo `available_at <= t`. Em operação, considerar coleta e processamento. Em replay, reconstruir o instante efetivo apenas com evidência temporal contemporânea e premissas registradas. Coleta histórica mantém sua data real. Tempos ausentes ou sem precisão suficiente têm estado explícito e bloqueiam uso confirmatório quando a disponibilidade não pode ser demonstrada. |
+| Revisão | Preservar versão original, correções, cancelamentos e horário de disponibilidade de cada versão. Vintages macro, reclassificações de endereços, reorganizações da cadeia e correções de notícias devem poder ser reproduzidos no corte histórico. |
+| Natureza | **Observado** vem diretamente da fonte dentro da cobertura declarada. **Estimado** é uma aproximação por modelo ou proxy. **Inferido** é uma interpretação de evidências. **Hipótese** é uma proposição testável com regra de refutação. Dados publicados com metodologia de estimação preservam essa natureza mesmo quando fornecidos por terceiros. |
+| Qualidade | Cobertura, lacunas, atraso, unidade, granularidade, método, incerteza, limitações e motivo da ausência. Ausência e valor zero são estados distintos. |
+| Eventos | Separar instante previsto, ocorrência e momento conhecido. Para sessões e fechamentos, preservar mercado, timezone de origem, versão de calendário e regra de conversão UTC. Para blocos, identificar hash, altura, estado de confirmação e tempo de primeira observação. |
+| Derivativos e liquidações | Identificar tipo, tamanho e moeda do contrato, mark/index, janela e política de agregação. Separar feed observado de mapa estimado, com metodologia, cobertura e limites auditáveis. |
+
+As convenções UTC e Decimal exato continuam aplicáveis. Os testes dos contratos
+futuros cobrirão fronteiras temporais, atrasos, revisões, reenvios, indisponibilidade,
+unidades e compatibilidade de serialização.

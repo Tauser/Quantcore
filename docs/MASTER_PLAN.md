@@ -14,3 +14,17 @@ A Fase 0 estabelece o projeto Python 3.14, fronteiras dos módulos, contratos fu
 4. Registrar decisões arquiteturais em [ADRs](adr/0001-modular-foundation.md) e atualizar o status com arquivos, comandos, resultados, limitações e próximos itens.
 
 O ambiente inicial é Windows. Linux e ARM64 são alvos de portabilidade futura que exigem validação própria. Interface gráfica, dinheiro real e integração física estão fora do escopo atual.
+
+## Inteligência multidimensional planejada
+
+Indicadores técnicos continuam como uma família de evidências. A pesquisa passa a
+cruzar microestrutura, liquidez, derivativos, anomalias, macroeconomia, Bitcoin
+on-chain, notícias e eventos. O [registro de fontes](DATA_SOURCE_REGISTRY.md)
+orienta a seleção de dados públicos e gratuitos. Contratações exigem autorização.
+
+Os [dez motores planejados](REQUIREMENTS.md#inteligência-multidimensional-planejada)
+evoluem conforme suas dependências e os gates do [roadmap](ROADMAP.md).
+O [Market Fusion Engine](MARKET_FUSION.md) consolida evidências para pesquisa
+e simulação. O [Event Study Engine](RESEARCH_HYPOTHESES.md) mede associações e
+valida hipóteses com recortes temporais reproduzíveis. A Fase 0 e o harness
+permanecem preservados. A Fase 1 segue planejada e depende de autorização de escopo.

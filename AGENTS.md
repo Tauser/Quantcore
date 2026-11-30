@@ -4,8 +4,8 @@
 Backend headless, API-first, monólito modular Python. Não desenvolver GUI, execução
 financeira real ou integração física nesta etapa. Dados sintéticos apenas em testes
 explicitamente identificados. Não inventar resultados ou probabilidades de sucesso.
-O prompt de origem está em `docs/INITIAL_PROMPT.md`; requisitos futuros não significam
-funcionalidades implementadas. Consulte `docs/PROJECT_STATUS.md` e `docs/BACKLOG.md`.
+Comece por `SESSION_HANDOFF.md`. Abra requisitos, status ou backlog apenas quando
+relevantes à tarefa; requisitos futuros não significam funcionalidades implementadas.
 
 Código em `src/quantcore`, testes em `tests`. Domínio/contratos não importam a API,
 adaptadores ou clientes de rede. A API compõe dependências por factory. Não adicionar
@@ -22,21 +22,24 @@ testes de invariantes e fronteiras. Não criar exemplos sintéticos como dados r
 Não registrar segredos, bodies externos ou configurações completas em logs.
 
 ## Agentes e skills
-O usuário solicitou agentes reais especializados. O coordenador pode delegar tarefas
-com escopo e dono de arquivos explícitos; implementação e revisão devem ser separadas.
-Limite de quatro agentes concorrentes, respeitando o teto real da sessão (inclui o
-coordenador quando imposto). Subagentes não delegam. Não criar chats de usuário para
-subtarefas. Perfis locais: `.codex/agents`; catálogo: `agents/catalog.json` e
-`docs/AGENT_REGISTRY.md`. Não alegar carregamento de perfil apenas pelo nome da tarefa.
-Registre modelo solicitado, resultado e modelo efetivo somente se observável.
+Coordenador e implementação: Sol/medium. Execute diretamente por padrão; delegue
+somente com necessidade concreta, escopo e dono de arquivos definidos. Limite de dois
+subagentes simultâneos, respeitando limites menores do runtime; max_depth=1 e filhos
+não delegam. Não criar chats de usuário para subtarefas.
 
-Skills versionadas estão em `skills/quantcore-*/SKILL.md`; leia a pertinente antes
-do trabalho. `quantcore-documentation`: requisitos, ADRs e evidências;
-`quantcore-exchange-data`: ingestão, persistência e microestrutura;
-`quantcore-quant-validation`: indicadores, estratégia, estatística e ML;
-`quantcore-backtesting`: simulação e validação temporal; `quantcore-risk`: risco;
-`quantcore-api`: contratos HTTP; `quantcore-quality`: testes, desempenho e operação;
-`quantcore-security-review`: revisão independente e segurança.
+Luna/low: exploração, documentação e tarefas simples. Astra/high: decisões complexas,
+pesquisa quantitativa e validação matemática. Astra/xhigh: exclusivamente auditoria
+crítica com justificativa registrada; revisão rotineira usa Sol/medium. Separe revisão
+de implementação quando a criticidade justificar. Perfis ficam em `.codex/agents`;
+responsabilidades, skills e dependências em `agents/catalog.json`. Não alegue modelo
+efetivo ou autocarregamento de perfil sem evidência; não substitua modelo silenciosamente.
+
+## Contexto e eficiência
+Não carregue toda a documentação. Leia skills em `skills/` apenas quando pertinentes.
+Envie aos filhos só objetivo, restrições, arquivos e critérios necessários, sem herdar
+todo o histórico. Evite instruções duplicadas e releitura de arquivos inalterados.
+Prefira scripts/checks determinísticos a análises repetidas por LLM. Respostas e
+handoffs devem ser compactos. Atualize `SESSION_HANDOFF.md` ao encerrar uma entrega.
 
 ## Entrega
 Atualize o status com arquivos, comandos, resultados, limitações e próximas tarefas.

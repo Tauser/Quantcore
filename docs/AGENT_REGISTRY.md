@@ -1,78 +1,81 @@
 # Registro de agentes
 
-Data: 2026-11-29. Fonte: `agents/catalog.json`; geração: `scripts/configure_agents.py`.
-Cada função possui TOML em `.codex/agents/`. O config local solicita PM Astra/xhigh,
-sem alterar retroativamente o modelo desta conversa.
+Atualizado em 2026-11-30. Harness otimizado após auditoria externa da Fase 0
+(aprovada com ressalvas, conforme informado pelo usuário). Fundação preservada.
 
-| Função / nome | Modelo solicitado | Esforço | Responsabilidade | Skill | Dependência |
-|---|---|---|---|---|---|
-| Project Manager (`project_manager`) | gpt-6.2-astra | xhigh | Decompor tarefas, coordenar donos de arquivos e validar gates de fase. | quantcore-documentation | independent_reviewer |
-| Software Architect (`software_architect`) | gpt-6.2-astra | xhigh | Definir fronteiras de módulos, contratos e ADRs com alternativas. | quantcore-documentation | project_manager |
-| Quantitative Researcher (`quantitative_researcher`) | gpt-6.2-astra | xhigh | Definir hipóteses, fórmulas, referências e critérios de validação matemática. | quantcore-quant-validation | data_engineer |
-| Financial Market Specialist (`financial_market_specialist`) | gpt-6.2-astra | high | Verificar convenções de mercados, instrumentos e custos sem recomendar operações reais. | quantcore-exchange-data | quantitative_researcher |
-| Market Microstructure Specialist (`market_microstructure_specialist`) | gpt-6.2-astra | high | Definir sequenciamento de book, spread, liquidez e limitações da execução simulada. | quantcore-exchange-data | data_engineer |
-| Data Engineer (`data_engineer`) | gpt-6.2-sol | high | Implementar ingestão, qualidade, procedência, idempotência e recuperação. | quantcore-exchange-data | software_architect |
-| Strategy Engineer (`strategy_engineer`) | gpt-6.2-astra | high | Implementar estratégias versionadas com evidências e ausência explícita de sinal. | quantcore-quant-validation | quantitative_researcher |
-| Risk Management Engineer (`risk_management_engineer`) | gpt-6.2-astra | xhigh | Definir limites, exposição e bloqueio por dados inválidos ou desatualizados. | quantcore-risk | strategy_engineer |
-| Machine Learning Engineer (`machine_learning_engineer`) | gpt-6.2-astra | high | Definir pipelines temporais sem leakage e aprovação fora da amostra. | quantcore-quant-validation | data_engineer |
-| Backtesting Specialist (`backtesting_specialist`) | gpt-6.2-astra | xhigh | Implementar simulação causal com custos e regras determinísticas de execução. | quantcore-backtesting | strategy_engineer |
-| Backend Engineer (`backend_engineer`) | gpt-6.2-sol | high | Implementar composição, API e tratamento de erros com contratos tipados. | quantcore-api | software_architect |
-| Database Engineer (`database_engineer`) | gpt-6.2-sol | high | Definir persistência, migrações, transações e chaves de deduplicação. | quantcore-exchange-data | data_engineer |
-| Performance Engineer (`performance_engineer`) | gpt-6.2-sol | high | Medir gargalos reais antes de otimizar, registrando hardware e distribuição de latência. | quantcore-quality | backend_engineer |
-| DevOps Engineer (`devops_engineer`) | gpt-6.2-sol | medium | Manter instalação reproduzível, scripts e observabilidade local. | quantcore-quality | backend_engineer |
-| Security Engineer (`security_engineer`) | gpt-6.2-astra | high | Revisar fronteiras de confiança, segredos, dependências e exposição de API. | quantcore-security-review | backend_engineer |
-| QA Engineer (`qa_engineer`) | gpt-6.2-sol | high | Validar invariantes e falhas com testes isolados, propriedades e evidências reais. | quantcore-quality | backend_engineer |
-| Independent Technical Reviewer (`independent_reviewer`) | gpt-6.2-astra | xhigh | Revisar código e evidências independentemente; reportar defeitos reproduzíveis sem editar. | quantcore-security-review | qa_engineer |
-| Documentation Specialist (`documentation_specialist`) | gpt-6.2-sol | medium | Manter requisitos, backlog, decisões e status coerentes com execução observada. | quantcore-documentation | project_manager |
-| Codebase Explorer (`codebase_explorer`) | gpt-6-luna | high | Explorar arquivos e dependências em somente leitura com referências exatas. | quantcore-documentation | project_manager |
+## Política atual
 
-## Regras comuns
+- Coordenador e implementação: **gpt-6.2-sol / medium**.
+- Exploração, documentação e tarefas simples: **gpt-6-luna / low**.
+- Decisões complexas e pesquisa/validação quantitativa: **gpt-6.2-astra / high**.
+- **Astra/xhigh somente para auditorias críticas com justificativa registrada**.
+  O perfil independent_reviewer é reservado a esse caso; revisão rotineira usa Sol.
+- No máximo dois subagentes simultâneos, max_depth=1; execução direta por padrão.
 
-O coordenador atribui escopo e propriedade de arquivos; filhos não delegam.
-Ferramentas: shell, leitura, patch, documentação oficial e colaboração nativa dentro
-das permissões reais da sessão. Revisores/exploradores não editam. Configuração não
-amplia sandbox, não autoriza mensagens externas, publicação ou operações financeiras.
-Máximo configurado: quatro agentes. Nesta sessão são quatro slots incluindo o
-coordenador, portanto no máximo três filhos ativos.
+## Perfis preservados
 
-Aceite: arquivos, comandos, saídas reais, limitações e revisão independente de código
-crítico. Dependências na tabela indicam handoff, não ativação simultânea. Implementação
-e revisão pertencem a agentes distintos. O coordenador integra correções e valida.
+Responsabilidades, skills e dependências: `agents/catalog.json`. As dependências
+indicam handoffs possíveis, não obrigação de convocar outros agentes.
 
-## Skills e descoberta
-
-Oito skills consolidam as 17 áreas: documentation (pesquisa oficial/documentação),
-exchange-data (exchanges/dados/persistência), quant-validation (matemática/pesquisa/
-estratégia/estatística/ML), backtesting (simulação/validação temporal), risk, api,
-quality (testes/performance/observabilidade), security-review (revisão/segurança).
-Leia os caminhos `skills/quantcore-*/SKILL.md` citados em AGENTS.md. Não houve
-instalação global; os subagentes recebem referências explícitas às skills locais.
-
-## Evidência de execução
-
-Os IDs e esforços pedidos estão no catálogo local de modelos e na interface nativa.
-Disponibilidade anunciada não comprova o modelo servido em uma chamada.
-
-| Tarefa real | Solicitação | Resultado |
+| Perfil | Modelo | Esforço |
 |---|---|---|
-| architecture_review | gpt-6.2-astra / xhigh | Parecer recebido, arquitetura aprovada |
-| backend_foundation | gpt-6.2-sol / high | Implementação e correções de src e tests |
-| documentation_foundation | gpt-6.2-sol / medium | 14 documentos entregues |
-| independent_review | gpt-6.2-astra / xhigh | Revisão de contratos, API, scripts e evidências |
+| project_manager | gpt-6.2-sol | medium |
+| software_architect | gpt-6.2-astra | high |
+| quantitative_researcher | gpt-6.2-astra | high |
+| financial_market_specialist | gpt-6.2-sol | medium |
+| market_microstructure_specialist | gpt-6.2-astra | high |
+| data_engineer | gpt-6.2-sol | medium |
+| strategy_engineer | gpt-6.2-sol | medium |
+| risk_management_engineer | gpt-6.2-astra | high |
+| machine_learning_engineer | gpt-6.2-sol | medium |
+| backtesting_specialist | gpt-6.2-sol | medium |
+| backend_engineer | gpt-6.2-sol | medium |
+| database_engineer | gpt-6.2-sol | medium |
+| performance_engineer | gpt-6.2-sol | medium |
+| devops_engineer | gpt-6.2-sol | medium |
+| security_engineer | gpt-6.2-sol | medium |
+| qa_engineer | gpt-6.2-sol | medium |
+| independent_reviewer | gpt-6.2-astra | xhigh |
+| documentation_specialist | gpt-6-luna | low |
+| codebase_explorer | gpt-6-luna | low |
 
-A consulta nativa `config/read`, com cwd deste projeto, retornou a camada .codex
-habilitada, modelo gpt-6.2-astra, esforço xhigh, teto de quatro agentes e max_depth=1.
-O limite de profundidade é entendido pelo cliente instalado e proíbe filhos de filhos.
-O app-server também passou na leitura de configuração em modo estrito.
+## Geração e integridade
 
-A ferramenta aceita modelo/esforço explícitos, mas não possui seletor de perfil TOML.
-Os filhos receberam instruções e referências explicitamente; nome de tarefa não prova
-carregamento automático de perfil. Não há telemetria independente do modelo efetivo.
-A validação dos arquivos não comprova autoload na sessão atual. Para carregar as novas
-configurações, inicie nova sessão do projeto e confirme os perfis; reiniciar não garante
-corrigir limitações da interface. Isso não impediu o uso de subagentes nativos reais.
+`scripts/agent_catalog.py` centraliza os padrões; `scripts/configure_agents.py`
+gera config e perfis. `scripts/validate_project.py` compara os arquivos com essa
+política, incluindo instruções, e verifica skills, nomes únicos/seguros e dependências.
+O catálogo continua com 19 funções; a integridade não depende de uma contagem fixa.
+Regenerar não restaura Astra/xhigh no coordenador nem quatro slots.
 
-## Fontes oficiais consultadas
+AGENTS.md concentra as regras comuns. O coordenador fornece somente contexto relevante;
+skills e documentos são carregados sob demanda. Revisores e exploradores não editam.
+Permissões reais continuam definidas pela sessão, não pelos perfis.
 
-- [Subagentes e formato TOML](https://learn.chatgpt.com/docs/agent-configuration/subagents), 2026-11-29.
-- [Configuração](https://learn.chatgpt.com/docs/config-file/config-reference), 2026-11-29.
+## Validação e ativação
+
+Disponibilidade anunciada dos IDs/esforços foi conferida no catálogo local do Codex.
+O resultado da consulta nativa e do gate desta entrega está em SESSION_HANDOFF.md.
+Nenhum subagente foi convocado nesta otimização. Histórico da Fase 0 permanece em
+`docs/VALIDATION.md` e `docs/reviews/phase0.md`; modelos históricos não são padrões atuais.
+
+Abra nova sessão do projeto para carregar os novos padrões. A configuração em disco
+não troca retroativamente o modelo desta conversa. A interface atual não expõe seletor
+de perfil TOML nem confirmação independente do modelo servido. Leitura da configuração
+não comprova autocarregamento individual dos perfis.
+
+Formato de referência: [Codex subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents).
+
+## Especialidades planejadas para inteligência de mercado
+
+| Frente | Perfis existentes e atribuições |
+| --- | --- |
+| Microestrutura, liquidez e anomalias (MI-01, MI-02, MI-04) | `market_microstructure_specialist` define sinais verificáveis e integridade do book. `financial_market_specialist` verifica convenções e interpretações de fluxos. |
+| Derivativos, macro e sessões (MI-03, MI-05, MI-08) | `financial_market_specialist` responde por instrumentos, séries, benchmarks e calendários. `data_engineer` valida cobertura, granularidade e disponibilidade. |
+| Bitcoin e notícias (MI-06, MI-07) | `data_engineer` lidera coleta, revisões, reorgs e procedência. `security_engineer` verifica limites de confiança e tratamento de conteúdo externo. `documentation_specialist` registra cobertura, licenças e limitações. |
+| Fusão (MI-09) | `software_architect` define as fronteiras. `quantitative_researcher` valida dependência entre famílias de evidências. `risk_management_engineer` define abstenção e gates. `strategy_engineer` integra as evidências às decisões simuladas. |
+| Event Study (MI-10) | `quantitative_researcher` define hipóteses e inferência. `backtesting_specialist` verifica replay causal e benchmarks. `machine_learning_engineer` verifica divisão temporal e calibração quando aplicável. |
+| Contratos, entrega e operação | `backend_engineer` compõe contratos e API. `database_engineer` preserva revisões e idempotência. `performance_engineer` mede latência e capacidade. `devops_engineer` instrumenta execução e recuperação. |
+| Coordenação e verificação | `project_manager` ordena dependências e gates. `qa_engineer` testa invariantes e falhas. `codebase_explorer` identifica contratos e caminhos existentes em somente leitura. `independent_reviewer` audita pontos críticos quando houver justificativa registrada. |
+
+Esta distribuição orienta futuras tarefas dos 19 perfis do catálogo. Skills
+especializadas serão acrescentadas conforme uma implementação demonstrar necessidade.

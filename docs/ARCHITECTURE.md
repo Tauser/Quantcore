@@ -24,3 +24,19 @@ A entrada do servidor é `quantcore.api:create_app`, com a opção `--factory` d
 5. REST, WebSocket e eventos estruturados evoluirão com os casos de uso, conforme o [roadmap](ROADMAP.md).
 
 Novos módulos surgem com suas primeiras entregas. Serviços externos, filas e extrações de processo exigem requisito, evidência e ADR.
+
+## Fluxo de inteligência planejado
+
+1. Adaptadores públicos normalizam por fonte, instrumento e mercado. Ingestão e
+   persistência preservam origem, revisões, qualidade e disponibilidade efetiva.
+2. Motores especializados produzem evidências versionadas a partir dos contratos de
+   domínio, com cobertura e incerteza explícitas.
+3. O [Market Fusion Engine](MARKET_FUSION.md) combina essas evidências no mesmo
+   corte temporal. Strategy e Risk consomem os resultados e aplicam suas próprias
+   políticas. A API continua como fronteira de composição.
+4. O Event Study Engine reutiliza a reprodução point-in-time para avaliar hipóteses
+   offline. Um resultado de pesquisa só pode influenciar a fusão por meio de uma
+   metodologia versionada e aprovada antes do período em que será utilizada.
+
+O desenho mantém o monólito modular. O [ADR 0002](adr/0002-market-intelligence.md)
+registra a fronteira entre observações, evidências, fusão e pesquisa.

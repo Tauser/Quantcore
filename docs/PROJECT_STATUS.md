@@ -1,6 +1,11 @@
 # Status do projeto
 
-Atualizado em 2026-11-29 (America/Sao_Paulo).
+Atualizado em 2026-11-30 (America/Sao_Paulo).
+
+Pós-Fase 0: auditoria externa aprovada com ressalvas, conforme informado pelo usuário.
+Harness otimizado pelo coordenador, sem subagentes: Sol/medium, dois filhos simultâneos
+no máximo e profundidade um. Os 19 perfis foram preservados. Estado compacto e
+validação da entrega mais recente: [SESSION_HANDOFF.md](../SESSION_HANDOFF.md).
 
 Fase 0 implementada e validada localmente com as limitações operacionais abaixo.
 Fases 1–9 planejadas. Não há conexão de mercado ou execução financeira.
@@ -34,5 +39,21 @@ foram executados explicitamente com modelos e instruções solicitados. Uma nova
 deve confirmar reconhecimento dos perfis. Não houve substituição silenciosa de modelo.
 
 Próxima fase: integração pública Binance, backfill e streaming OHLCV com persistência
-SQLite, qualidade e recuperação, seguindo docs/BACKLOG.md. O escopo autorizado nesta
-entrega é Fase 0.
+SQLite, qualidade e recuperação, seguindo docs/BACKLOG.md. O início da Fase 1 depende de autorização.
+
+## Expansão do planejamento de inteligência de mercado
+
+- Os dez motores planejados estão rastreados pelos requisitos MI-01 a MI-10,
+  pelos critérios de aceite do backlog e pela sequência do roadmap. A primeira
+  fusão está planejada para F3, os primeiros estudos para F5 e a expansão de
+  contexto macro, on-chain e notícias para F8.
+- Atualizados MASTER_PLAN, ARCHITECTURE, REQUIREMENTS, DATA_CONTRACTS, ROADMAP,
+  BACKLOG e AGENT_REGISTRY. Criados o [registro de fontes](DATA_SOURCE_REGISTRY.md),
+  as [hipóteses de pesquisa](RESEARCH_HYPOTHESES.md), a [especificação de fusão](MARKET_FUSION.md)
+  e o [ADR 0002](adr/0002-market-intelligence.md).
+- Validação desta entrega com `.\.venv\Scripts\python.exe scripts/check.py` no
+  Python 3.14.4. Passaram os 80 testes, Ruff lint e formatação, mypy, pip check e
+  o validador de 19 perfis e oito referências de skills.
+- A triagem de fontes foi documental. Custos, licenças, latência e cobertura
+  histórica ainda precisam de verificação por dataset e endpoint. Motores e
+  contratos futuros permanecem no planejamento. Código e harness preservados.
