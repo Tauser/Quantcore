@@ -82,7 +82,37 @@ espera sob saturação. `--receive-timeout` controla a detecção de inatividade
 `--supervision-interval` controla a espera entre ciclos de recuperação.
 `--initial-candles` define a retrospectiva inicial e
 `--rest-settle-seconds` define a espera mínima para candidatos REST a final.
-Os smokes públicos são explícitos e exigem rede. [Política de dados](docs/DATA_CONTRACTS.md#ohlcv-v2--streaming-binance-spot)
+`--clock-*` configura sondagem, incerteza, offset e detecção de saltos.
+`--series-silence` controla a detecção de silêncio por série. Os smokes
+públicos exigem rede. [Contrato operacional](docs/DATA_CONTRACTS.md#status-operacional-da-coleta-spot)
+
+### Verificar estabilidade e recuperação
+
+```powershell
+.\.venv\Scripts\python.exe tests/benchmark_market_data.py
+.\.venv\Scripts\python.exe -m pytest tests/test_market_data_reliability.py tests/test_binance_streaming.py
+.\.venv\Scripts\python.exe scripts/smoke_binance_stream.py
+.\.venv\Scripts\python.exe -m quantcore.market_data stream --symbol BTC/USDT --symbol ETH/USDT --interval 1s --interval 1m --duration 3600 --database data/market-soak.sqlite3 2> market-soak.jsonl
+```
+
+- O benchmark usa 40 rodadas de finais sintéticos em 10, 25, 50 e 100 séries.
+  Aprova quando todos os eventos têm linha única, a fila drena dentro da
+  capacidade, a integridade SQLite retorna `ok` e não há perdas, falhas de
+  persistência ou reconexões. O JSON registra CPU, RSS, filas, throughput e
+  percentis de latência até o commit. `--streams`, `--rounds` e `--queue`
+  permitem repetir com recortes específicos.
+- Os testes de falhas usam bancos temporários e verificam reconexões sucessivas,
+  saturação, salto de relógio, falha temporária do SQLite e recuperação após
+  término abrupto de um subprocesso com transação em andamento.
+- O smoke público usa banco descartável. Cada série deve persistir pelo menos
+  um final de cada transporte, com chaves únicas e `PRAGMA integrity_check` em
+  `ok`. O comando aceita símbolos e intervalos repetidos.
+- Para a operação prolongada, compare snapshots JSON durante o período e após
+  o encerramento. O aceite local exige recepção em todas as séries, fila drenada
+  e zero falhas de persistência. Para uma série ser considerada íntegra, o
+  snapshot precisa ter zero gaps pendentes e zero conflitos. Uma degradação
+  do relógio deve ter causa registrada. A retomada com o mesmo banco deve
+  preservar os checkpoints e a integridade SQLite. [Evidências](docs/PROJECT_STATUS.md#fase-13--market-data-reliability)
 
 ## Organização
 
