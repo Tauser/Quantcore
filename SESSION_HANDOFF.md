@@ -7,5 +7,8 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 - Gate 1.6 aprovado para a transição restrita à F2.1 em branch dependente.
   Candles Spot e trades de microestrutura seguem bloqueados para consumo
   confirmatório. [Auditoria](docs/reviews/phase1.6-market-data.md)
+- F2.1 verificada na branch `codex/quantitative-foundation`. O gate passou
+  com 320 testes e o smoke confirmou 110 médias com dados reais. O próximo
+  incremento elegível é 2.2. [Auditoria](docs/reviews/phase2.1-quantitative-foundation.md)
 - Próxima ação registrada no [estado da execução](docs/execution/STATE.md).
   Use o [procedimento de retomada](docs/execution/RETOMAR.md).

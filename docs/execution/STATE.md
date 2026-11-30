@@ -9,12 +9,18 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 - **Gate da migração** `scripts/check.py` no venv do Windows, Python 3.14.4.
   Ruff lint e formato, mypy, 196 testes, pip check e validação estática de 19
   perfis e oito skills aprovados. [Auditoria](../reviews/manager-pack-migration.md)
-- **Próxima ação** Iniciar 2.1 pelos contratos quantitativos e pelo registro
-  de métricas, com candles finais USD‑M como primeiro insumo real.
+- **Branch atual** `codex/quantitative-foundation`, a partir do checkpoint
+  `ccd756a` da branch de microestrutura, confirmado no origin.
+- **Próxima ação** Executar [2.2 — Technical Indicators](../roadmap/prompts/02.2-technical-indicators.md).
+  Usar os contratos e a janela da F2.1, com dados elegíveis conforme 1.6.
 - **Gate 1.6** Verificado para transição restrita. Confirmados 68 candles
   legados fora de ordem e 118 candles USD‑M elegíveis no smoke. Os candles
   Spot e trades de microestrutura ficam bloqueados para consumo confirmatório
   até corrigir conflitos tardios. [Auditoria](../reviews/phase1.6-market-data.md)
+- **Gate 2.1** Python 3.14.4 no Windows, 320 testes, Ruff lint e formato,
+  mypy, pip check e validação estática do harness aprovados. 110 médias
+  verificadas em snapshots reais e benchmark sintético registrado.
+  [Auditoria](../reviews/phase2.1-quantitative-foundation.md)
 - **Pendências conhecidas** WAL em runtime corrigido, soak prolongado,
   cobertura REST recente de trades USD‑M e gaps observados. O checkpoint da
   [F1.5](BASELINE-F1.5.md) preserva os resultados e limites.
@@ -24,6 +30,6 @@ Atualizado em 2026-11-30 (America/Sao_Paulo).
 | 00.0–01.4 | integrated | `main` em `aa36d77` no baseline | [Histórico](../PROJECT_STATUS.md) | Limites registrados no histórico |
 | 01.5 | verified | `452a0f2` no origin | [Checkpoint](BASELINE-F1.5.md) | Integração com main pendente após auditoria causal |
 | Gerência | verified | `ab46708` no origin | [Auditoria](../reviews/manager-pack-migration.md) | Pasta original apta para remoção |
-| 01.6 | verified (transição restrita) | Branch de microestrutura | [Auditoria](../reviews/phase1.6-market-data.md) | Consumo confirmatório limitado a USD‑M final qualificado |
-| 02.1 | planned | Depende da transição 1.6 | [Quantitative Foundation](../roadmap/prompts/02.1-quantitative-foundation.md) | Próximo incremento elegível |
+| 01.6 | verified (transição restrita) | `ccd756a` no origin | [Auditoria](../reviews/phase1.6-market-data.md) | Consumo confirmatório limitado a USD‑M final qualificado |
+| 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
 | 02.2–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

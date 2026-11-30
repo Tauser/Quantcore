@@ -266,3 +266,20 @@ versionado. Ele contém `quote_volume`, `trade_count`,
 continuam legíveis. Estatísticas indisponíveis permanecem ausentes ou nulas.
 O `quote_volume` do candle Futures v1 já existia e continua preservado.
 [ADR 0006](adr/0006-binance-microstructure.md)
+
+## Contratos quantitativos F2.1
+
+`SeriesId` inclui venue, mercado, instrumento, origem, dataset, versão e
+unidade. `Sample` carrega o fim do intervalo, instante de disponibilidade
+efetiva e referência auditável. Uma amostra válida carrega Decimal exato.
+Ausências explícitas têm qualidade própria e valor nulo. O chamador fornece
+amostras qualificadas no corte, com revisões materiais resolvidas conforme
+as regras da fonte.
+
+`MetricParameters` registra tamanho, amostra mínima, passo e percentil
+opcional. `MetricResult` registra identidade e versão da fórmula, séries,
+janela, corte, disponibilidade, parâmetros, unidade, qualidade, cobertura
+em linhas válidas e referências visíveis no corte. Guardar `as_of` junto do
+resultado. O campo `available_at` de um resultado válido registra a
+disponibilidade máxima de seus insumos, distinta do horário de computação.
+[Fórmulas e limites](QUANTITATIVE_MODELS.md#métricas-fundamentais-v1)
