@@ -290,7 +290,7 @@ class BinanceFuturesClient(BinancePublicRest):
             fields = wire_rows(raw)
             if len(fields) != 12:
                 raise BinanceDataError("invalid Binance USD-M historical candle")
-            return candle(fields[:8], interval, final=True)
+            return candle(fields[:11], interval, final=True)
         row = wire_object(raw)
         if resource == FUNDING:
             return FundingRate.model_validate(

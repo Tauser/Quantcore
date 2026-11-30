@@ -6,7 +6,13 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from quantcore.domain.ohlcv import ExactDecimal, NonnegativeVolume, PositivePrice, UTCTimestamp
+from quantcore.domain.ohlcv import (
+    ExactDecimal,
+    KlineStatistics,
+    NonnegativeVolume,
+    PositivePrice,
+    UTCTimestamp,
+)
 
 Asset = Annotated[str, Field(pattern=r"^[\p{L}\p{N}_-]+$")]
 CandleInterval = Literal[
@@ -60,6 +66,7 @@ def candle_end(start: datetime, interval: CandleInterval) -> datetime:
 
 class FuturesCandle(FuturesContract):
     kind: Literal["ohlcv"] = "ohlcv"
+    schema_version: Literal[1, 2] = 1
     interval: CandleInterval
     open_at: UTCTimestamp
     end_at: UTCTimestamp
@@ -70,9 +77,16 @@ class FuturesCandle(FuturesContract):
     base_volume: NonnegativeVolume
     quote_volume: NonnegativeVolume
     final: bool
+    statistics: KlineStatistics | None = None
 
     @model_validator(mode="after")
     def validate_bar(self) -> Self:
+        if self.statistics is not None and (
+            self.schema_version != 2
+            or self.statistics.quote_volume != self.quote_volume
+            or self.statistics.taker_buy_base_volume > self.base_volume
+        ):
+            raise ValueError("invalid USD-M candle statistics")
         if not self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high:
             raise ValueError("invalid OHLC bounds")
         if self.end_at != candle_end(self.open_at, self.interval):
@@ -177,6 +191,7 @@ class FuturesObservation(FuturesContract):
     processed_at: UTCTimestamp
     temporal_status: Literal["qualified", "clock_unqualified", "inconsistent_order", "provisional"]
     available_at: UTCTimestamp | None
+    committed_at: UTCTimestamp | None = None
     data: FuturesData
 
     @model_validator(mode="after")
@@ -209,6 +224,10 @@ class FuturesObservation(FuturesContract):
                 raise ValueError("partial candle cannot have qualified availability")
         elif self.available_at is not None:
             raise ValueError("unqualified observations have no confirmatory availability")
+        if self.committed_at is not None and (
+            self.available_at is None or self.committed_at < self.available_at
+        ):
+            raise ValueError("durable availability must follow pre-commit availability")
         return self
 
     @property

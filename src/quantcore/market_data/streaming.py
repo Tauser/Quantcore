@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus, WebSocketException
 
-from quantcore.domain.ohlcv import OHLCVCandleV2
+from quantcore.domain.ohlcv import OHLCVCandleV3, TimedCandle
 from quantcore.market_data.binance import (
     EPOCH,
     MILLISECOND,
@@ -343,7 +343,12 @@ class BinanceKlineCollector:
             self.metrics.clock_rejections += 1
             return
         runtime.temporal_rejection = False
-        receipt = replace(receipt, clock_generation=self._clock.generation, received_tick=tick)
+        receipt = replace(
+            receipt,
+            clock_generation=self._clock.generation,
+            received_tick=tick,
+            clock_qualified=self._clock.status(tick).health == "healthy",
+        )
         name = receipt.stream.name
         self._earliest_open.setdefault(name, receipt.opening)
         self._earliest_open[name] = min(self._earliest_open[name], receipt.opening)
@@ -367,7 +372,7 @@ class BinanceKlineCollector:
             while len(batch) < 64 and not self._queue.empty():
                 batch.append(self._queue.get_nowait())
             try:
-                observations: list[OHLCVCandleV2] = []
+                observations: list[TimedCandle] = []
                 for receipt in batch:
                     wall, tick = self._clock.read()
                     runtime = self._runtime[receipt.stream.series]
@@ -379,7 +384,13 @@ class BinanceKlineCollector:
                         self.metrics.clock_rejections += 1
                         continue
                     try:
-                        observations.append(receipt.observation(wall))
+                        observations.append(
+                            replace(
+                                receipt,
+                                clock_qualified=receipt.clock_qualified
+                                and self._clock.status(tick).health == "healthy",
+                            ).observation(wall)
+                        )
                         runtime.processed = wall
                         self._last_processing_ms = (tick - receipt.received_tick) * 1_000
                     except ValidationError:
@@ -390,7 +401,7 @@ class BinanceKlineCollector:
                 for _ in batch:
                     self._queue.task_done()
 
-    async def _persist(self, observations: Sequence[OHLCVCandleV2]) -> bool:
+    async def _persist(self, observations: Sequence[TimedCandle]) -> bool:
         _, started = self._clock.read()
         generation = self._clock.generation
         if self._clock.status(started).health == "inconsistent":
@@ -398,6 +409,18 @@ class BinanceKlineCollector:
             return False
         try:
             results = await _storage_call(self._store.write_observations, observations)
+            committed, finished = self._clock.read()
+            if (
+                generation == self._clock.generation
+                and self._clock.status(finished).health == "healthy"
+            ):
+                candidates = [
+                    row
+                    for row in observations
+                    if isinstance(row, OHLCVCandleV3) and row.clock_qualified and row.is_final
+                ]
+                if candidates:
+                    await _storage_call(self._store.certify_candles, candidates, committed)
         except (OSError, sqlite3.Error, CandleStoreError, ValidationError) as exc:
             self.metrics.persistence_failures += 1
             for candle in observations:
@@ -408,7 +431,6 @@ class BinanceKlineCollector:
                 extra={"fields": {"kind": type(exc).__name__}},
             )
             return False
-        committed, finished = self._clock.read()
         trustworthy = generation == self._clock.generation
         self._last_persistence_ms = (finished - started) * 1_000
         for candle, result in zip(observations, results, strict=True):
@@ -423,7 +445,7 @@ class BinanceKlineCollector:
                 self.metrics.persisted += 1
         return True
 
-    def _record(self, candle: OHLCVCandleV2, result: ObservationWrite) -> None:
+    def _record(self, candle: TimedCandle, result: ObservationWrite) -> None:
         self.metrics.candles_processed += 1
         self.metrics.candles_finalized += result.became_final
         self.metrics.duplicates += result.disposition == "duplicate"
@@ -618,9 +640,13 @@ class BinanceKlineCollector:
         if page.candles:
             runtime.processed = available_at
         observations = [
-            OHLCVCandleV2.model_validate(
+            OHLCVCandleV3.model_validate(
                 candle.model_dump(exclude={"schema_version"})
-                | {"event_at": None, "available_at": available_at}
+                | {
+                    "event_at": None,
+                    "available_at": available_at,
+                    "clock_qualified": self._clock.status(tick).health == "healthy",
+                }
             )
             for candle in page.candles
         ]

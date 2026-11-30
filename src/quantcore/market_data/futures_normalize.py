@@ -31,7 +31,7 @@ def candle(
     *,
     final: object,
 ) -> FuturesCandle:
-    if len(row) != 8:
+    if len(row) not in (8, 11):
         raise BinanceDataError("invalid Binance USD-M candle row")
     return FuturesCandle.model_validate(
         {
@@ -45,6 +45,15 @@ def candle(
             "end_at": _utc_ms(row[6]) + MILLISECOND,
             "quote_volume": row[7],
             "final": final,
+            "schema_version": 2 if len(row) == 11 else 1,
+            "statistics": {
+                "quote_volume": row[7],
+                "trade_count": row[8],
+                "taker_buy_base_volume": row[9],
+                "taker_buy_quote_volume": row[10],
+            }
+            if len(row) == 11
+            else None,
         }
     )
 

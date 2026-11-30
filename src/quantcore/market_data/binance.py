@@ -20,7 +20,7 @@ from pydantic import (
     field_validator,
 )
 
-from quantcore.domain.ohlcv import CandleKey, OHLCVCandle
+from quantcore.domain.ohlcv import CandleKey, OHLCVCandleV3
 from quantcore.settings import BinanceSettings
 
 BASE_URL = "https://data-api.binance.vision"
@@ -163,7 +163,7 @@ _FIXED_INTERVALS = {
 
 @dataclass(frozen=True)
 class KlinePage:
-    candles: tuple[OHLCVCandle, ...]
+    candles: tuple[OHLCVCandleV3, ...]
     duplicates: int
 
 
@@ -387,15 +387,15 @@ class BinanceSpotClient(BinancePublicRest):
         if len(rows) > limit:
             raise BinanceDataError("Binance kline page exceeds requested limit")
 
-        by_open: dict[int, OHLCVCandle] = {}
-        for opening, op, high, low, close, volume, closing, *_ in rows:
+        by_open: dict[int, OHLCVCandleV3] = {}
+        for opening, op, high, low, close, volume, closing, quote, trades, tb, tq, _ in rows:
             if not start_ms <= opening < stop_ms or interval.floor(opening) != opening:
                 raise BinanceDataError("Binance kline outside requested bounds or UTC grid")
             if closing + 1 != opening + interval.duration_ms:
                 raise BinanceDataError("Binance kline close time does not match its interval")
             end = _utc_ms(closing + 1)
             try:
-                candle = OHLCVCandle.model_validate(
+                candle = OHLCVCandleV3.model_validate(
                     {
                         "key": {
                             "venue": "binance",
@@ -410,6 +410,14 @@ class BinanceSpotClient(BinancePublicRest):
                         "low": low,
                         "close": close,
                         "volume": volume,
+                        "event_at": None,
+                        "available_at": collected_at,
+                        "statistics": {
+                            "quote_volume": quote,
+                            "trade_count": trades,
+                            "taker_buy_base_volume": tb,
+                            "taker_buy_quote_volume": tq,
+                        },
                         "is_final": end <= min(as_of, collected_at),
                         "provenance": {
                             "source_symbol": symbol.source_symbol,

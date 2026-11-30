@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
-from quantcore.domain.ohlcv import CandleSeries, NonnegativeVolume, OHLCVCandleV2, PositivePrice
+from quantcore.domain.ohlcv import CandleSeries, NonnegativeVolume, OHLCVCandleV3, PositivePrice
 from quantcore.market_data.binance import BinanceDataError, SpotInterval, SpotSymbol, _utc_ms
 
 STREAM_URL = "wss://data-stream.binance.vision/stream"
@@ -119,10 +119,11 @@ class ReceivedKline:
     kline: _Kline
     clock_generation: int = 0
     received_tick: float = 0
+    clock_qualified: bool = False
 
-    def observation(self, available_at: datetime) -> OHLCVCandleV2:
+    def observation(self, available_at: datetime) -> OHLCVCandleV3:
         venue, market, symbol, timeframe = self.stream.series
-        return OHLCVCandleV2.model_validate(
+        return OHLCVCandleV3.model_validate(
             {
                 "key": {
                     "venue": venue,
@@ -137,6 +138,12 @@ class ReceivedKline:
                 "low": self.kline.low,
                 "close": self.kline.close,
                 "volume": self.kline.volume,
+                "statistics": {
+                    "quote_volume": self.kline.quote_volume,
+                    "trade_count": self.kline.trades,
+                    "taker_buy_base_volume": self.kline.taker_base_volume,
+                    "taker_buy_quote_volume": self.kline.taker_quote_volume,
+                },
                 "is_final": self.kline.final,
                 "provenance": {
                     "source_symbol": self.kline.symbol,
@@ -146,6 +153,7 @@ class ReceivedKline:
                 },
                 "event_at": self.event_at,
                 "available_at": available_at,
+                "clock_qualified": self.clock_qualified,
             }
         )
 

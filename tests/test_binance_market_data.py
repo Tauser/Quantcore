@@ -64,7 +64,7 @@ def _row(minute: int) -> list[object]:
         opening + _MINUTE_MS - 1,
         "2.1",
         1,
-        "0.1",
+        "0.000000000000000000000000000001",
         "0.2",
         "0",
     ]

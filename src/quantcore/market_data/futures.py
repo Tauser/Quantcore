@@ -7,6 +7,7 @@ import logging
 import sqlite3
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from time import monotonic
 
@@ -24,8 +25,10 @@ from quantcore.market_data.binance_futures import (
     BinanceFuturesClient,
 )
 from quantcore.market_data.clock import ClockMonitor, ClockOptions
+from quantcore.market_data.futures_recovery import clock_release
 from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
 from quantcore.market_data.futures_stream import FuturesCollector
+from quantcore.market_data.persistence import write_with_retry
 from quantcore.market_data.sqlite import CandleStoreError
 from quantcore.market_data.streaming import _storage_call
 from quantcore.settings import Settings
@@ -40,6 +43,17 @@ _LOGGER = logging.getLogger("quantcore.market_data.futures")
 
 
 async def _run(args: argparse.Namespace) -> int:
+    if args.command == "read":
+        if not args.db.is_file():
+            raise ValueError("database file does not exist")
+        store = await _storage_call(SQLiteFuturesStore, args.db)
+        cutoff = TypeAdapter(UTCTimestamp).validate_python(args.as_of)
+        rows = await _storage_call(
+            store.confirmable_as_of, args.symbol.strip().upper(), cutoff, limit=args.limit
+        )
+        for row in rows:
+            print(row.model_dump_json())
+        return 0
     settings = Settings.from_env()
     clock = ClockMonitor(ClockOptions(), lambda: datetime.now(UTC), monotonic)
     async with BinanceFuturesClient(settings.binance, _LOGGER) as client:
@@ -60,7 +74,16 @@ async def _run(args: argparse.Namespace) -> int:
 
         if args.command == "stream":
             stop = asyncio.Event()
-            collector = FuturesCollector(client, store, instruments, interval, _LOGGER)
+            collector = FuturesCollector(
+                client,
+                store,
+                instruments,
+                interval,
+                _LOGGER,
+                statistics_seconds=args.statistics_seconds,
+                funding_seconds=args.funding_seconds,
+                metrics_seconds=args.metrics_seconds,
+            )
             worker = asyncio.create_task(collector.run(stop))
             timer = None
             if args.seconds is not None:
@@ -101,12 +124,18 @@ async def _run(args: argparse.Namespace) -> int:
                     counter["received"] += len(page)
                     counter["empty_pages"] += int(not page)
                     counter["qualified"] += sum(row.available_at is not None for row in page)
-                    counter["inserted"] += await _storage_call(store.write_futures, page)
+                    generation = clock.qualified_generation()
+                    counter["inserted"] += await write_with_retry(
+                        store.write_futures, page, release=partial(clock_release, clock, generation)
+                    )
             if args.snapshots:
                 rows = await client.snapshots(instrument, clock)
+                generation = clock.qualified_generation()
                 counts[f"{instrument.symbol}:snapshots"] = {
                     "received": len(rows),
-                    "inserted": await _storage_call(store.write_futures, rows),
+                    "inserted": await write_with_retry(
+                        store.write_futures, rows, release=partial(clock_release, clock, generation)
+                    ),
                     "qualified": sum(row.available_at is not None for row in rows),
                 }
         print(json.dumps(counts, sort_keys=True))
@@ -126,6 +155,11 @@ def main() -> int:
     commands.add_parser("catalog")
     history = commands.add_parser("history")
     stream = commands.add_parser("stream")
+    read = commands.add_parser("read")
+    read.add_argument("--db", type=Path, required=True)
+    read.add_argument("--symbol", required=True)
+    read.add_argument("--as-of", required=True, help="ISO 8601 timestamp with timezone")
+    read.add_argument("--limit", type=_positive_int, default=1000)
     for command in (history, stream):
         command.add_argument("--symbol", action="append", required=True)
         command.add_argument("--db", type=Path, required=True)
@@ -138,8 +172,12 @@ def main() -> int:
     history.add_argument("--dataset", action="append", choices=_HISTORY)
     history.add_argument("--snapshots", action="store_true")
     stream.add_argument("--seconds", type=_positive_int)
+    stream.add_argument("--statistics-seconds", type=_positive_int, default=300)
+    stream.add_argument("--funding-seconds", type=_positive_int, default=300)
+    stream.add_argument("--metrics-seconds", type=_positive_int, default=30)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
         return asyncio.run(_run(args))
     except KeyboardInterrupt:

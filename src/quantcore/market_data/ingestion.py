@@ -3,11 +3,13 @@
 from asyncio import to_thread
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 
 from pydantic import TypeAdapter
 
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.market_data.binance import EPOCH, MILLISECOND, BinanceSpotClient, SpotInterval
+from quantcore.market_data.clock import ClockMonitor, ClockOptions
 from quantcore.market_data.sqlite import SQLiteCandleStore, StoreWrite
 
 _TIMESTAMP: TypeAdapter[datetime] = TypeAdapter(UTCTimestamp)
@@ -69,7 +71,12 @@ async def collect_candles(
     instrument = await client.resolve_symbol(symbol)
     canonical = instrument.canonical_symbol
     assert canonical is not None
-    exchange_time = await client.server_time()
+    clock = ClockMonitor(ClockOptions(), lambda: datetime.now(UTC), monotonic)
+    clock.read()
+    reading = await client.server_clock_reading()
+    _, tick = clock.read()
+    clock.observe(reading.exchange_at, reading.received_at, reading.request_rtt_ms, tick)
+    exchange_time = reading.exchange_at
     as_of = min(exchange_time, datetime.now(UTC))
     as_of_ms = (as_of - EPOCH) // MILLISECOND
     duration = interval.duration_ms
@@ -83,11 +90,23 @@ async def collect_candles(
     pages = candles = partial = duplicates = inserted = updated = unchanged = 0
 
     while cursor < stop:
+        generation = clock.qualified_generation()
         page_stop = min(stop, cursor + page_size * duration)
         page = await client.kline_page(
             instrument, interval, start_ms=cursor, stop_ms=page_stop, limit=page_size, as_of=as_of
         )
-        outcome = await to_thread(store.write_page, page.candles)
+        processed, tick = clock.read()
+        qualified = generation == clock.generation and clock.status(tick).health == "healthy"
+        rows = tuple(
+            row.model_copy(update={"clock_qualified": True, "available_at": processed})
+            if qualified
+            else row
+            for row in page.candles
+        )
+        outcome = await to_thread(store.write_page, rows)
+        committed, tick = clock.read()
+        if qualified and generation == clock.generation and clock.status(tick).health == "healthy":
+            await to_thread(store.certify_candles, rows, committed)
         inserted += outcome.inserted
         updated += outcome.updated
         unchanged += outcome.unchanged

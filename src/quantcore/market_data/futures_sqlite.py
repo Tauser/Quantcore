@@ -1,12 +1,14 @@
 """Versioned derivatives tables on the existing SQLite v3 container."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from hashlib import sha256
 from json import dumps
 from pathlib import Path
+
+from pydantic import TypeAdapter
 
 from quantcore.domain.futures import (
     FundingRate,
@@ -16,9 +18,11 @@ from quantcore.domain.futures import (
     LongShortRatio,
     OpenInterest,
 )
+from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.market_data.sqlite import CandleStoreError, SQLiteCandleStore, _time_value
 
 _TABLES = ("futures_series_v1", "futures_liquidations_v1")
+_STAMP = TypeAdapter(UTCTimestamp)
 
 
 def _exact_key(value: object) -> object:
@@ -53,7 +57,10 @@ def _identity(row: FuturesObservation) -> tuple[str, str, str]:
     elif isinstance(data, LongShortRatio):
         series = f"{kind}:{data.population}:{data.period}"
     key = _time_value(event) if event is not None else ""
-    values = {name: _exact_key(value) for name, value in data.model_dump().items()}
+    values = {
+        name: _exact_key(value)
+        for name, value in data.model_dump(exclude={"schema_version", "statistics"}).items()
+    }
     fingerprint = sha256(
         dumps(
             {
@@ -64,6 +71,9 @@ def _identity(row: FuturesObservation) -> tuple[str, str, str]:
             separators=(",", ":"),
         ).encode()
     ).hexdigest()
+    if isinstance(data, FuturesCandle) and data.statistics is not None:
+        stats = {name: _exact_key(value) for name, value in data.statistics.model_dump().items()}
+        fingerprint += "." + sha256(dumps(stats, sort_keys=True).encode()).hexdigest()
     return series, key, fingerprint
 
 
@@ -107,32 +117,77 @@ class SQLiteFuturesStore(SQLiteCandleStore):
                 != 2
             ):
                 raise CandleStoreError("unsupported derivatives database schema")
+            for table in _TABLES:
+                columns = db.execute(f"PRAGMA table_info({table})").fetchall()
+                if not any(column[1] == "committed_at" for column in columns):
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN committed_at TEXT")
+                    db.execute(f"""
+                        CREATE INDEX {table}_committed ON {table} (symbol, committed_at)
+                        WHERE committed_at IS NOT NULL
+                    """)
 
-    def write_futures(self, observations: Iterable[FuturesObservation]) -> int:
+    def write_futures(
+        self,
+        observations: Iterable[FuturesObservation],
+        *,
+        release: Callable[[], datetime | None] = lambda: datetime.now(UTC),
+    ) -> int:
         inserted = 0
+        eligible: dict[str, list[tuple[str, ...]]] = {table: [] for table in _TABLES}
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             for row in observations:
                 table = _TABLES[isinstance(row.data, Liquidation)]
                 series, key, fingerprint = _identity(row)
                 source = f"{row.transport}:{row.resource}"
+                identity = (
+                    row.instrument.symbol,
+                    series,
+                    key,
+                    fingerprint,
+                    source,
+                    row.temporal_status,
+                )
+                precommit = _time_value(row.available_at) if row.available_at is not None else None
+                if precommit is not None:
+                    eligible[table].append((*identity, precommit))
                 inserted += db.execute(
                     f"""
-                    INSERT INTO {table} VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO {table} VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
                     ON CONFLICT DO NOTHING
                     """,
                     (
-                        row.instrument.symbol,
-                        series,
-                        key,
-                        fingerprint,
-                        source,
-                        row.temporal_status,
-                        _time_value(row.available_at) if row.available_at is not None else None,
-                        row.model_dump_json(),
+                        *identity,
+                        precommit,
+                        row.model_dump_json(exclude={"committed_at"}),
                     ),
                 ).rowcount
+            db.commit()
+            if any(eligible.values()) and (stamp := release()) is not None:
+                durable = _time_value(stamp)
+                db.execute("BEGIN IMMEDIATE")
+                for table, identities in eligible.items():
+                    db.executemany(
+                        f"""
+                        UPDATE {table} SET committed_at = ? WHERE committed_at IS NULL
+                            AND symbol = ? AND series = ? AND event_key = ? AND fingerprint = ?
+                            AND source = ? AND temporal_status = ?
+                            AND available_at <= ? AND ? <= ?
+                        """,
+                        (
+                            (durable, *identity[:-1], durable, identity[-1], durable)
+                            for identity in identities
+                        ),
+                    )
         return inserted
+
+    def latest_futures_final(self, symbol: str, interval: str) -> datetime | None:
+        with closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT max(event_key) FROM futures_series_v1 WHERE symbol = ? AND series = ?",
+                (symbol, f"ohlcv:{interval}:final"),
+            ).fetchone()
+        return _STAMP.validate_python(row[0]) if row[0] is not None else None
 
     def confirmable_as_of(
         self, symbol: str, as_of: datetime, *, limit: int = 1000
@@ -145,16 +200,19 @@ class SQLiteFuturesStore(SQLiteCandleStore):
                 """
                 WITH eligible AS (
                     SELECT *, row_number() OVER (
-                        PARTITION BY series, event_key, fingerprint
-                        ORDER BY available_at, source
+                        PARTITION BY series, event_key, substr(fingerprint, 1, 64)
+                        ORDER BY length(fingerprint) DESC, committed_at, source
                     ) AS replay_rank
                     FROM futures_series_v1
-                    WHERE symbol = ? AND available_at <= ? AND series <> 'instrument'
+                    WHERE symbol = ? AND committed_at <= ? AND series <> 'instrument'
                 ), conflicts AS (
                     SELECT series, event_key FROM eligible
-                    GROUP BY series, event_key HAVING count(DISTINCT fingerprint) > 1
+                    GROUP BY series, event_key
+                    HAVING count(DISTINCT substr(fingerprint, 1, 64)) > 1
+                        OR count(DISTINCT CASE WHEN length(fingerprint) > 64
+                            THEN fingerprint END) > 1
                 )
-                SELECT observation, available_at, series, event_key, fingerprint
+                SELECT observation, committed_at, series, event_key, fingerprint
                 FROM eligible
                 WHERE replay_rank = 1 AND NOT EXISTS (
                     SELECT 1 FROM conflicts
@@ -162,11 +220,16 @@ class SQLiteFuturesStore(SQLiteCandleStore):
                         AND conflicts.event_key = eligible.event_key
                 )
                 UNION ALL
-                SELECT observation, available_at, series, event_key, fingerprint
+                SELECT observation, committed_at, series, event_key, fingerprint
                 FROM futures_liquidations_v1
-                WHERE symbol = ? AND available_at <= ?
-                ORDER BY available_at, series, event_key, fingerprint LIMIT ?
+                WHERE symbol = ? AND committed_at <= ?
+                ORDER BY committed_at, series, event_key, fingerprint LIMIT ?
                 """,
                 (symbol, cutoff, symbol, cutoff, limit),
             ).fetchall()
-        return tuple(FuturesObservation.model_validate_json(row[0]) for row in rows)
+        return tuple(
+            FuturesObservation.model_validate_json(raw).model_copy(
+                update={"committed_at": _STAMP.validate_python(stamp)}
+            )
+            for raw, stamp, *_ in rows
+        )
