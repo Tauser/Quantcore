@@ -140,12 +140,11 @@ class CandleProvenance(BaseModel):
         return value
 
 
-class OHLCVCandle(BaseModel):
+class _OHLCV(BaseModel):
     """OHLCV observation over the half-open window [open_time, end_time)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
-    schema_version: Literal["1"] = "1"
     key: CandleKey
     end_time: UTCTimestamp
     open: PositivePrice
@@ -161,10 +160,45 @@ class OHLCVCandle(BaseModel):
         duration = timedelta(seconds=_window_seconds(self.key.timeframe))
         if self.end_time - self.key.open_time != duration:
             raise ValueError("candle window duration must match its timeframe")
+        if self.low > min(self.open, self.close) or self.high < max(self.open, self.close):
+            raise ValueError("open and close prices must be within the low and high prices")
+        return self
+
+    def _validate_collection_time(self) -> None:
         if self.provenance.collected_at < self.key.open_time:
             raise ValueError("candle must be collected at or after its open time")
         if self.is_final and self.provenance.collected_at < self.end_time:
             raise ValueError("final candle must be collected at or after its end time")
-        if self.low > min(self.open, self.close) or self.high < max(self.open, self.close):
-            raise ValueError("open and close prices must be within the low and high prices")
+
+
+class OHLCVCandle(_OHLCV):
+    schema_version: Literal["1"] = "1"
+
+    @model_validator(mode="after")
+    def validate_clock(self) -> Self:
+        self._validate_collection_time()
         return self
+
+
+class OHLCVCandleV2(_OHLCV):
+    """OHLCV with independent exchange, receipt and processing clocks."""
+
+    schema_version: Literal["2"] = "2"
+    event_at: UTCTimestamp | None
+    available_at: UTCTimestamp
+
+    @model_validator(mode="after")
+    def validate_clock(self) -> Self:
+        if self.provenance.transport == "rest":
+            if self.event_at is not None:
+                raise ValueError("REST klines do not include an event timestamp")
+            self._validate_collection_time()
+            return self
+        if self.event_at is None or self.event_at < self.key.open_time:
+            raise ValueError("WebSocket event must have an exchange time at or after open")
+        if self.is_final and self.event_at < self.end_time - timedelta(milliseconds=1):
+            raise ValueError("final WebSocket event precedes the exchange close")
+        return self
+
+
+type CandleObservation = OHLCVCandle | OHLCVCandleV2

@@ -4,11 +4,26 @@ import sqlite3
 from collections.abc import Iterable
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
+from typing import Annotated, Literal
 
-from quantcore.domain.ohlcv import CandleKey, OHLCVCandle
+from pydantic import Field, TypeAdapter
 
-_SCHEMA_VERSION = 1
+from quantcore.domain.ohlcv import (
+    CandleKey,
+    CandleObservation,
+    OHLCVCandle,
+    OHLCVCandleV2,
+    UTCTimestamp,
+)
+
+_SCHEMA_VERSION = 2
+_OBSERVATION: TypeAdapter[CandleObservation] = TypeAdapter(
+    Annotated[CandleObservation, Field(discriminator="schema_version")]  # type: ignore[arg-type]
+)
+_TIMESTAMP: TypeAdapter[datetime] = TypeAdapter(UTCTimestamp)
 _CREATE_CANDLES = """
     CREATE TABLE candles (
         venue TEXT NOT NULL,
@@ -20,7 +35,10 @@ _CREATE_CANDLES = """
         PRIMARY KEY (venue, market, symbol, timeframe, open_time)
     ) WITHOUT ROWID
 """
-_BY_KEY = "venue = ? AND market = ? AND symbol = ? AND timeframe = ? AND open_time = ?"
+_BY_SERIES = "venue = ? AND market = ? AND symbol = ? AND timeframe = ?"
+_BY_KEY = f"{_BY_SERIES} AND open_time = ?"
+type Series = tuple[str, str, str, str]
+type Disposition = Literal["inserted", "updated", "duplicate", "late", "regression", "conflict"]
 
 
 class CandleStoreError(Exception):
@@ -38,14 +56,29 @@ class StoreWrite:
     unchanged: int = 0
 
 
+@dataclass(frozen=True)
+class ObservationWrite:
+    disposition: Disposition
+    conflict: bool = False
+    became_final: bool = False
+
+
+def _time_value(value: datetime) -> str:
+    return _TIMESTAMP.validate_python(value).isoformat(timespec="microseconds")
+
+
 def _key_values(key: CandleKey) -> tuple[str, str, str, str, str]:
     return (
         key.venue,
         key.market,
         key.symbol,
         key.timeframe,
-        key.open_time.isoformat(timespec="microseconds"),
+        _time_value(key.open_time),
     )
+
+
+def _values(candle: CandleObservation) -> tuple[object, ...]:
+    return candle.open, candle.high, candle.low, candle.close, candle.volume
 
 
 def _should_replace(old: OHLCVCandle, new: OHLCVCandle) -> bool:
@@ -58,6 +91,57 @@ def _should_replace(old: OHLCVCandle, new: OHLCVCandle) -> bool:
     return False
 
 
+def _reconcile(
+    old: CandleObservation, new: CandleObservation, watermark: str | None
+) -> ObservationWrite:
+    old_ws = old.provenance.transport == "websocket"
+    new_ws = new.provenance.transport == "websocket"
+    event = _event_value(new)
+    same = _values(old) == _values(new)
+    if event is not None and watermark is not None:
+        if event < watermark:
+            return ObservationWrite("late", old.is_final and new.is_final and not same)
+        if event == watermark:
+            if old_ws and same and old.is_final == new.is_final:
+                return ObservationWrite("duplicate")
+            if not old_ws and old.is_final and not new.is_final:
+                return ObservationWrite("regression")
+            return ObservationWrite("conflict", True)
+    if old.is_final and not new.is_final:
+        return ObservationWrite("regression")
+    if old.is_final and new.is_final:
+        if new_ws and not old_ws:
+            return ObservationWrite("updated", not same)
+        return ObservationWrite("duplicate" if same else "conflict", not same)
+    if old_ws and not new_ws and isinstance(new, OHLCVCandle):
+        return ObservationWrite("late")
+    if new.is_final or new_ws:
+        return ObservationWrite("updated", became_final=new.is_final)
+    if old_ws or new.provenance.collected_at < old.provenance.collected_at:
+        return ObservationWrite("late")
+    if new.provenance.collected_at == old.provenance.collected_at:
+        return ObservationWrite("duplicate" if same else "conflict", not same)
+    return ObservationWrite("updated")
+
+
+def _event_value(candle: CandleObservation) -> str | None:
+    if isinstance(candle, OHLCVCandleV2) and candle.event_at is not None:
+        return _time_value(candle.event_at)
+    return None
+
+
+def _conflict_digest(old: CandleObservation, new: CandleObservation, outcome: str) -> str:
+    digest = sha256(outcome.encode())
+    for candle in (old, new):
+        digest.update(candle.provenance.transport.encode())
+        digest.update(
+            candle.model_dump_json(
+                exclude={"provenance", "available_at", "schema_version"}
+            ).encode()
+        )
+    return digest.hexdigest()
+
+
 class SQLiteCandleStore:
     def __init__(self, path: Path) -> None:
         self._path = path.resolve()
@@ -67,52 +151,229 @@ class SQLiteCandleStore:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == 0:
                 db.execute(_CREATE_CANDLES)
+            if version in (0, 1):
+                db.execute("ALTER TABLE candles ADD COLUMN ws_event_at TEXT")
+                db.execute("""
+                    CREATE TABLE stream_checkpoints (
+                        venue TEXT NOT NULL, market TEXT NOT NULL, symbol TEXT NOT NULL,
+                        timeframe TEXT NOT NULL, next_open TEXT NOT NULL,
+                        PRIMARY KEY (venue, market, symbol, timeframe)
+                    ) WITHOUT ROWID
+                    """)
+                db.execute("""
+                    CREATE TABLE candle_conflicts (
+                        digest TEXT PRIMARY KEY, detected_at TEXT NOT NULL,
+                        previous TEXT NOT NULL, incoming TEXT NOT NULL,
+                        disposition TEXT NOT NULL
+                    ) WITHOUT ROWID
+                    """)
+                db.execute("""
+                    CREATE TABLE stream_gaps (
+                        venue TEXT NOT NULL, market TEXT NOT NULL, symbol TEXT NOT NULL,
+                        timeframe TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL,
+                        checked_at TEXT NOT NULL,
+                        PRIMARY KEY (venue, market, symbol, timeframe, start)
+                    ) WITHOUT ROWID
+                    """)
+                db.execute("""
+                    CREATE INDEX stream_gaps_due
+                    ON stream_gaps (venue, market, symbol, timeframe, checked_at, start)
+                    """)
                 db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
-            elif version != _SCHEMA_VERSION:
+            elif (
+                version != _SCHEMA_VERSION
+                or db.execute(
+                    "SELECT count(*) FROM sqlite_schema WHERE type = 'table' "
+                    "AND name IN ('candles', 'candle_conflicts', "
+                    "'stream_checkpoints', 'stream_gaps')"
+                ).fetchone()[0]
+                != 4
+            ):
                 raise CandleStoreError("unsupported OHLCV database schema version")
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path, timeout=5.0)
 
     def write_page(self, candles: Iterable[OHLCVCandle]) -> StoreWrite:
-        inserted = updated = unchanged = 0
+        outcomes = self._write(candles, legacy=True)
+        inserted = sum(outcome.disposition == "inserted" for outcome in outcomes)
+        updated = sum(outcome.disposition == "updated" for outcome in outcomes)
+        return StoreWrite(inserted, updated, len(outcomes) - inserted - updated)
+
+    def write_observations(self, candles: Iterable[OHLCVCandleV2]) -> tuple[ObservationWrite, ...]:
+        return self._write(candles, legacy=False)
+
+    def _write(
+        self, candles: Iterable[CandleObservation], *, legacy: bool
+    ) -> tuple[ObservationWrite, ...]:
+        outcomes: list[ObservationWrite] = []
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             for candle in candles:
                 key = _key_values(candle.key)
-                row = db.execute(f"SELECT observation FROM candles WHERE {_BY_KEY}", key).fetchone()
+                row = db.execute(
+                    f"SELECT observation, ws_event_at FROM candles WHERE {_BY_KEY}", key
+                ).fetchone()
+                event = _event_value(candle)
                 if row is None:
                     db.execute(
-                        "INSERT INTO candles VALUES (?, ?, ?, ?, ?, ?)",
-                        (*key, candle.model_dump_json()),
+                        "INSERT INTO candles VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (*key, candle.model_dump_json(), event),
                     )
-                    inserted += 1
-                elif _should_replace(OHLCVCandle.model_validate_json(row[0]), candle):
-                    db.execute(
-                        f"UPDATE candles SET observation = ? WHERE {_BY_KEY}",
-                        (candle.model_dump_json(), *key),
-                    )
-                    updated += 1
+                    outcomes.append(ObservationWrite("inserted", became_final=candle.is_final))
+                    continue
+                old = _OBSERVATION.validate_json(row[0])
+                if legacy and isinstance(old, OHLCVCandle) and isinstance(candle, OHLCVCandle):
+                    replace = _should_replace(old, candle)
+                    outcome = ObservationWrite("updated" if replace else "duplicate")
                 else:
-                    unchanged += 1
-        return StoreWrite(inserted, updated, unchanged)
+                    outcome = _reconcile(old, candle, row[1])
+                if outcome.conflict:
+                    db.execute(
+                        """
+                        INSERT INTO candle_conflicts VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT (digest) DO NOTHING
+                        """,
+                        (
+                            _conflict_digest(old, candle, outcome.disposition),
+                            _time_value(
+                                candle.available_at
+                                if isinstance(candle, OHLCVCandleV2)
+                                else candle.provenance.collected_at
+                            ),
+                            row[0],
+                            candle.model_dump_json(),
+                            outcome.disposition,
+                        ),
+                    )
+                if outcome.disposition == "updated":
+                    db.execute(
+                        f"""
+                        UPDATE candles SET observation = ?, ws_event_at = COALESCE(?, ws_event_at)
+                        WHERE {_BY_KEY}
+                        """,
+                        (candle.model_dump_json(), event, *key),
+                    )
+                elif (
+                    outcome.disposition == "duplicate"
+                    and event is not None
+                    and (row[1] is None or row[1] < event)
+                ):
+                    db.execute(f"UPDATE candles SET ws_event_at = ? WHERE {_BY_KEY}", (event, *key))
+                outcomes.append(outcome)
+        return tuple(outcomes)
 
     def read_series(
-        self, venue: str, market: str, symbol: str, timeframe: str
-    ) -> tuple[OHLCVCandle, ...]:
+        self,
+        venue: str,
+        market: str,
+        symbol: str,
+        timeframe: str,
+        *,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int | None = None,
+    ) -> tuple[CandleObservation, ...]:
         series = (
             CandleKey.normalize_identifier(venue),
             CandleKey.normalize_identifier(market),
             CandleKey.normalize_symbol(symbol),
             CandleKey.normalize_timeframe(timeframe),
         )
+        if start is not None and end is not None and _time_value(start) >= _time_value(end):
+            raise ValueError("expected a nonempty period")
+        if limit is not None and (type(limit) is not int or not 1 <= limit <= 2**63 - 1):
+            raise ValueError("limit must be a positive SQLite integer")
+        conditions = [_BY_SERIES]
+        params: list[str | int] = list(series)
+        if start is not None:
+            conditions.append("open_time >= ?")
+            params.append(_time_value(start))
+        if end is not None:
+            conditions.append("open_time < ?")
+            params.append(_time_value(end))
+        params.append(limit if limit is not None else -1)
         with closing(self._connect()) as db:
             rows = db.execute(
-                """
-                SELECT observation FROM candles
-                WHERE venue = ? AND market = ? AND symbol = ? AND timeframe = ?
-                ORDER BY open_time
-                """,
-                series,
+                f"SELECT observation FROM candles WHERE {' AND '.join(conditions)} "
+                "ORDER BY open_time LIMIT ?",
+                params,
             )
-            return tuple(OHLCVCandle.model_validate_json(row[0]) for row in rows)
+            return tuple(_OBSERVATION.validate_json(row[0]) for row in rows)
+
+    def latest_final_open(self, series: Series) -> datetime | None:
+        with closing(self._connect()) as db:
+            row = db.execute(
+                f"SELECT open_time FROM candles WHERE {_BY_SERIES} "
+                "AND json_extract(observation, '$.is_final') = 1 ORDER BY open_time DESC LIMIT 1",
+                series,
+            ).fetchone()
+        return _TIMESTAMP.validate_python(row[0]) if row else None
+
+    def checkpoint(self, series: Series) -> datetime | None:
+        with closing(self._connect()) as db:
+            row = db.execute(
+                f"SELECT next_open FROM stream_checkpoints WHERE {_BY_SERIES}", series
+            ).fetchone()
+        return _TIMESTAMP.validate_python(row[0]) if row else None
+
+    def initialize_checkpoint(self, series: Series, next_open: datetime) -> None:
+        with closing(self._connect()) as db, db:
+            db.execute(
+                """
+                INSERT INTO stream_checkpoints VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT DO NOTHING
+                """,
+                (*series, _time_value(next_open)),
+            )
+
+    def due_gap(self, series: Series, due: datetime) -> tuple[datetime, datetime, datetime] | None:
+        with closing(self._connect()) as db:
+            row = db.execute(
+                f"SELECT start, end, checked_at FROM stream_gaps WHERE {_BY_SERIES} "
+                "AND checked_at <= ? ORDER BY checked_at, start LIMIT 1",
+                (*series, _time_value(due)),
+            ).fetchone()
+        if row is None:
+            return None
+        start, end, checked = row
+        return (
+            _TIMESTAMP.validate_python(start),
+            _TIMESTAMP.validate_python(end),
+            _TIMESTAMP.validate_python(checked),
+        )
+
+    def record_coverage(
+        self,
+        series: Series,
+        start: datetime,
+        end: datetime,
+        missing: Iterable[tuple[datetime, datetime]],
+        checked_at: datetime,
+        *,
+        previous_check: datetime | None = None,
+    ) -> bool:
+        """Advance the scanned range atomically with recording its uncovered subranges."""
+        with closing(self._connect()) as db, db:
+            if previous_check is None:
+                change = db.execute(
+                    f"UPDATE stream_checkpoints SET next_open = ? WHERE {_BY_SERIES} "
+                    "AND next_open = ?",
+                    (_time_value(end), *series, _time_value(start)),
+                )
+            else:
+                change = db.execute(
+                    f"DELETE FROM stream_gaps WHERE {_BY_SERIES} "
+                    "AND start = ? AND end = ? AND checked_at = ?",
+                    (*series, _time_value(start), _time_value(end), _time_value(previous_check)),
+                )
+            if change.rowcount != 1:
+                return False
+            db.executemany(
+                "INSERT INTO stream_gaps VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    (*series, _time_value(first), _time_value(last), _time_value(checked_at))
+                    for first, last in missing
+                ),
+            )
+        return True

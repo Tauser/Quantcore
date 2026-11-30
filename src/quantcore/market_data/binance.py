@@ -1,9 +1,10 @@
 """Read-only asynchronous adapter for Binance Spot public REST."""
 
-from asyncio import Lock, sleep
+from asyncio import sleep
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from logging import Logger
+from threading import Lock
 from time import monotonic
 from typing import Self
 
@@ -46,6 +47,40 @@ class BinanceRequestError(BinanceError):
 
 class BinanceDataError(BinanceError):
     """The response violates the supported source or domain contract."""
+
+
+class RestRateLimiter:
+    """Share request weight and exchange cooldown across public REST clients."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._next_request = 0.0
+        self._cooldown_until = 0.0
+        self._cooldown_status = 429
+
+    async def acquire(self, resource: str, spacing: float, max_wait: float) -> None:
+        while True:
+            with self._lock:
+                now = monotonic()
+                delay = max(self._next_request, self._cooldown_until) - now
+                if self._cooldown_until - now > max_wait:
+                    raise BinanceRequestError(resource, self._cooldown_status)
+                if delay <= 0:
+                    self._next_request = now + spacing
+                    return
+            await sleep(delay)
+
+    def defer(self, seconds: float, *, status: int | None = None) -> None:
+        with self._lock:
+            until = monotonic() + seconds
+            if status is None:
+                self._next_request = max(self._next_request, until)
+            elif until > self._cooldown_until:
+                self._cooldown_until = until
+                self._cooldown_status = status
+
+
+_REST_LIMITER = RestRateLimiter()
 
 
 class SpotSymbol(BaseModel):
@@ -155,16 +190,14 @@ class BinanceSpotClient:
         logger: Logger,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        limiter: RestRateLimiter | None = None,
     ) -> None:
         self._settings = settings
         self._logger = logger
         self._http = httpx.AsyncClient(
             base_url=BASE_URL, timeout=settings.timeout_seconds, transport=transport
         )
-        self._request_lock = Lock()
-        self._next_request = 0.0
-        self._cooldown_until = 0.0
-        self._cooldown_status = 429
+        self._limiter = limiter or (_REST_LIMITER if transport is None else RestRateLimiter())
 
     async def __aenter__(self) -> Self:
         return self
@@ -175,61 +208,49 @@ class BinanceSpotClient:
     async def _get(
         self, resource: str, params: dict[str, str | int] | None = None
     ) -> tuple[object, datetime]:
-        async with self._request_lock:
-            for attempt in range(self._settings.max_retries + 1):
-                now = monotonic()
-                delay = max(self._next_request, self._cooldown_until) - now
-                if self._cooldown_until - now > self._settings.max_backoff_seconds:
-                    raise BinanceRequestError(resource, self._cooldown_status)
-                if delay > 0:
-                    await sleep(delay)
-                self._next_request = monotonic() + (
-                    _WEIGHTS[resource] * 60 / self._settings.weight_per_minute
-                )
-                status: int | None = None
-                retry_after: int | None = None
-                try:
-                    response = await self._http.get(resource, params=params)
-                except httpx.TransportError:
-                    pass
-                else:
-                    status = response.status_code
-                    if status == 200:
-                        collected_at = datetime.now(UTC)
-                        try:
-                            return response.json(), collected_at
-                        except ValueError, RecursionError:
-                            raise BinanceDataError(
-                                f"invalid JSON from Binance {resource}"
-                            ) from None
-                    retry_after = _retry_after(response)
+        for attempt in range(self._settings.max_retries + 1):
+            await self._limiter.acquire(
+                resource,
+                _WEIGHTS[resource] * 60 / self._settings.weight_per_minute,
+                self._settings.max_backoff_seconds,
+            )
+            status: int | None = None
+            retry_after: int | None = None
+            try:
+                response = await self._http.get(resource, params=params)
+            except httpx.TransportError:
+                pass
+            else:
+                status = response.status_code
+                if status == 200:
+                    collected_at = datetime.now(UTC)
+                    try:
+                        return response.json(), collected_at
+                    except ValueError, RecursionError:
+                        raise BinanceDataError(f"invalid JSON from Binance {resource}") from None
+                retry_after = _retry_after(response)
 
-                backoff = min(
-                    self._settings.max_backoff_seconds,
-                    self._settings.initial_backoff_seconds * 2**attempt,
-                )
-                retryable = status is None or status in _RETRY_STATUS or 500 <= status < 600
-                if status is not None and (
-                    status in (418, 429) or (retryable and retry_after is not None)
-                ):
-                    self._cooldown_status = status
-                    pause = max(backoff, retry_after or (120 if status == 418 else 0))
-                    self._cooldown_until = monotonic() + pause
+            backoff = min(
+                self._settings.max_backoff_seconds,
+                self._settings.initial_backoff_seconds * 2**attempt,
+            )
+            retryable = status is None or status in _RETRY_STATUS or 500 <= status < 600
+            if status is not None and (
+                status in (418, 429) or (retryable and retry_after is not None)
+            ):
+                pause = max(backoff, retry_after or (120 if status == 418 else 0))
+                self._limiter.defer(pause, status=status)
 
-                fields = {"resource": resource, "status": status, "attempt": attempt + 1}
-                if (
-                    not retryable
-                    or attempt == self._settings.max_retries
-                    or (
-                        retry_after is not None and retry_after > self._settings.max_backoff_seconds
-                    )
-                ):
-                    self._logger.warning("binance_request_failed", extra={"fields": fields})
-                    raise BinanceRequestError(resource, status)
-                self._logger.warning("binance_request_retry", extra={"fields": fields})
-                self._next_request = max(
-                    self._next_request, monotonic() + max(backoff, retry_after or 0)
-                )
+            fields = {"resource": resource, "status": status, "attempt": attempt + 1}
+            if (
+                not retryable
+                or attempt == self._settings.max_retries
+                or (retry_after is not None and retry_after > self._settings.max_backoff_seconds)
+            ):
+                self._logger.warning("binance_request_failed", extra={"fields": fields})
+                raise BinanceRequestError(resource, status)
+            self._logger.warning("binance_request_retry", extra={"fields": fields})
+            self._limiter.defer(max(backoff, retry_after or 0))
         raise AssertionError("request attempts must be positive")
 
     async def _symbols(self, source_symbol: str | None) -> list[SpotSymbol]:
@@ -278,10 +299,14 @@ class BinanceSpotClient:
         return symbol
 
     async def server_time(self) -> datetime:
-        payload, _ = await self._get(SERVER_TIME)
+        exchange_time, _ = await self.server_clock()
+        return exchange_time
+
+    async def server_clock(self) -> tuple[datetime, datetime]:
+        payload, received_at = await self._get(SERVER_TIME)
         if not isinstance(payload, dict):
             raise BinanceDataError("invalid Binance time payload")
-        return _utc_ms(payload.get("serverTime"))
+        return _utc_ms(payload.get("serverTime")), received_at
 
     async def kline_page(
         self,
