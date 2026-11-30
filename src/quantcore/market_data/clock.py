@@ -1,4 +1,4 @@
-"""Clock supervision for Binance Spot data. Wall readings are never corrected."""
+"""Clock supervision for Binance market data. Wall readings are never corrected."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -122,6 +122,11 @@ class ClockMonitor:
         else:
             health, reason = "healthy", "within_limits"
         return ClockStatus(health, reason, sample, age, self.jumps)
+
+    def qualified_generation(self) -> int | None:
+        """Return a receipt token only when the local clock is healthy."""
+        _, tick = self.read()
+        return self.generation if self.status(tick).health == "healthy" else None
 
     def accepts(self, event: datetime, received: datetime, tick: float) -> bool:
         status = self.status(tick)

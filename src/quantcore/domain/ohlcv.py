@@ -75,13 +75,13 @@ def _window_seconds(timeframe: str) -> int:
 
 
 UTCTimestamp = Annotated[datetime, BeforeValidator(_utc_timestamp)]
-_ExactDecimal = Annotated[
+ExactDecimal = Annotated[
     Decimal,
     PlainValidator(_decimal_from_string, json_schema_input_type=str),
     PlainSerializer(str, return_type=str, when_used="json"),
 ]
-PositivePrice = Annotated[_ExactDecimal, AfterValidator(_positive_price)]
-NonnegativeVolume = Annotated[_ExactDecimal, AfterValidator(_nonnegative_volume)]
+PositivePrice = Annotated[ExactDecimal, AfterValidator(_positive_price)]
+NonnegativeVolume = Annotated[ExactDecimal, AfterValidator(_nonnegative_volume)]
 
 
 class CandleKey(BaseModel):

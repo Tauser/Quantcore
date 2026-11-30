@@ -190,21 +190,22 @@ def _retry_after(response: httpx.Response) -> int | None:
     return None
 
 
-class BinanceSpotClient:
+class BinancePublicRest:
     def __init__(
         self,
         settings: BinanceSettings,
         logger: Logger,
         *,
+        base_url: str,
+        limiter: RestRateLimiter,
         transport: httpx.AsyncBaseTransport | None = None,
-        limiter: RestRateLimiter | None = None,
     ) -> None:
         self._settings = settings
         self._logger = logger
         self._http = httpx.AsyncClient(
-            base_url=BASE_URL, timeout=settings.timeout_seconds, transport=transport
+            base_url=base_url, timeout=settings.timeout_seconds, transport=transport
         )
-        self._limiter = limiter or (_REST_LIMITER if transport is None else RestRateLimiter())
+        self._limiter = limiter
 
     async def __aenter__(self) -> Self:
         return self
@@ -212,13 +213,20 @@ class BinanceSpotClient:
     async def __aexit__(self, *_exc: object) -> None:
         await self._http.aclose()
 
-    async def _get(
-        self, resource: str, params: dict[str, str | int] | None = None
+    async def _request(
+        self,
+        resource: str,
+        params: dict[str, str | int] | None = None,
+        *,
+        spacing: float,
+        quota: tuple[RestRateLimiter, float] | None = None,
     ) -> tuple[object, datetime, float]:
         for attempt in range(self._settings.max_retries + 1):
+            if quota is not None:
+                await quota[0].acquire(resource, quota[1], self._settings.max_backoff_seconds)
             await self._limiter.acquire(
                 resource,
-                _WEIGHTS[resource] * 60 / self._settings.weight_per_minute,
+                spacing,
                 self._settings.max_backoff_seconds,
             )
             status: int | None = None
@@ -261,6 +269,31 @@ class BinanceSpotClient:
             self._logger.warning("binance_request_retry", extra={"fields": fields})
             self._limiter.defer(max(backoff, retry_after or 0))
         raise AssertionError("request attempts must be positive")
+
+
+class BinanceSpotClient(BinancePublicRest):
+    def __init__(
+        self,
+        settings: BinanceSettings,
+        logger: Logger,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        limiter: RestRateLimiter | None = None,
+    ) -> None:
+        super().__init__(
+            settings,
+            logger,
+            base_url=BASE_URL,
+            transport=transport,
+            limiter=limiter or (_REST_LIMITER if transport is None else RestRateLimiter()),
+        )
+
+    async def _get(
+        self, resource: str, params: dict[str, str | int] | None = None
+    ) -> tuple[object, datetime, float]:
+        return await self._request(
+            resource, params, spacing=_WEIGHTS[resource] * 60 / self._settings.weight_per_minute
+        )
 
     async def _symbols(self, source_symbol: str | None) -> list[SpotSymbol]:
         params: dict[str, str | int] = {"showPermissionSets": "false"}
