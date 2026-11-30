@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Headless quantitative research backend — foundation"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
-dependencies = ["fastapi>=0.115,<1", "httpx>=0.28,<1", "pydantic>=2.10,<3", "uvicorn>=0.34,<1"]
+dependencies = ["fastapi>=0.115,<1", "httpx>=0.28,<1", "pydantic>=2.10,<3", "uvicorn>=0.34,<1", "websockets>=16,<17"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.3,<10", "hypothesis>=6.125,<7", "ruff>=0.11,<1", "mypy>=1.15,<2"]
