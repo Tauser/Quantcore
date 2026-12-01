@@ -43,6 +43,13 @@ class BatchResult:
     conflicts: int
 
 
+@dataclass(frozen=True)
+class TradeConflictStatus:
+    effective: tuple[int, ...]
+    legacy: tuple[int, ...]
+    pending_at_read: tuple[int, ...]
+
+
 class SQLiteMicroStore(SQLiteCandleStore):
     def __init__(self, path: Path) -> None:
         super().__init__(path)
@@ -141,6 +148,7 @@ class SQLiteMicroStore(SQLiteCandleStore):
                 series = (row.instrument.market, row.instrument.symbol, data.kind)
                 precommit = provenance.precommit_at
                 identity = (*series, _event_key(row))
+                storage_quality: str = provenance.quality
                 if isinstance(data, (Trade, AggregateTrade)):
                     copies = db.execute(
                         """
@@ -150,28 +158,44 @@ class SQLiteMicroStore(SQLiteCandleStore):
                         identity,
                     ).fetchall()
                     if copies:
-                        duplicates += 1
                         originals = [
                             MicroObservation.model_validate_json(copy[3]) for copy in copies
                         ]
-                        if any(not _compatible(old, row) for old in originals):
+                        if any(
+                            not _compatible(old, row)
+                            for old in originals
+                            if old.provenance.quality == "qualified"
+                        ):
+                            duplicates += 1
                             conflicts += 1
                             receipt = _record_conflict(db, identity, row)
                             if receipt is not None:
                                 conflict_receipts.append(receipt)
                             continue
+                        matching = [
+                            (copy, old)
+                            for copy, old in zip(copies, originals, strict=True)
+                            if old.provenance.quality == provenance.quality
+                        ]
                         existing = next(
-                            (copy for copy in copies if copy[1] == provenance.quality), None
+                            ((copy, old) for copy, old in matching if _same_trade(old, row)),
+                            None,
                         )
                         if existing is not None:
-                            if precommit is not None and existing[2] is None:
-                                old = MicroObservation.model_validate_json(existing[3])
+                            duplicates += 1
+                            copy, old = existing
+                            if precommit is not None and copy[2] is None:
                                 old_precommit = old.provenance.precommit_at
                                 if old_precommit is not None:
                                     eligible.append(
-                                        (existing[0], _time_value(max(old_precommit, precommit)))
+                                        (copy[0], _time_value(max(old_precommit, precommit)))
                                     )
                             continue
+                        if matching:
+                            # Keep versions separately in the ledger while preserving the
+                            # existing v3 allocator and pagination cursor. JSON carries
+                            # the original domain quality.
+                            storage_quality = _trade_variant_key(row)
                     else:
                         identifier = trade_id(data)
                         if series not in progress:
@@ -230,7 +254,7 @@ class SQLiteMicroStore(SQLiteCandleStore):
                 """,
                     (
                         *identity,
-                        provenance.quality,
+                        storage_quality,
                         _time_value(provenance.received_at),
                         row.model_dump_json(exclude={"provenance": {"committed_at"}}),
                     ),
@@ -267,6 +291,31 @@ class SQLiteMicroStore(SQLiteCandleStore):
                     ((durable, *key, earliest, durable) for key, earliest in conflict_receipts),
                 )
         return BatchResult(inserted, duplicates, gaps, late, conflicts)
+
+    def trade_conflict_status(
+        self, market: Market, symbol: str, kind: TradeKind, *, as_of: datetime
+    ) -> TradeConflictStatus:
+        """Expose quarantine behind the filtered reader and current ledger pendency."""
+        cutoff = _time_value(as_of)
+        effective, legacy, pending = set(), set(), set()
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                """
+                SELECT event_key, legacy_quarantine, committed_at
+                FROM micro_trade_conflicts_v1 WHERE market=? AND symbol=? AND kind=?
+                """,
+                (market, symbol, kind),
+            )
+            for identifier, unknown_legacy, receipt in rows:
+                if unknown_legacy:
+                    legacy.add(int(identifier))
+                elif receipt is None:
+                    pending.add(int(identifier))
+                elif receipt <= cutoff:
+                    effective.add(int(identifier))
+        return TradeConflictStatus(
+            tuple(sorted(effective)), tuple(sorted(legacy)), tuple(sorted(pending))
+        )
 
     def read_micro(
         self,
@@ -377,16 +426,12 @@ def _record_conflict(
         old = MicroObservation.model_validate_json(observation)
         # Compare domain values: a retry can use a different transport, clock
         # or Decimal scale without changing the reported trade.
-        if (
-            old.instrument == row.instrument
-            and old.provenance.event_at == row.provenance.event_at
-            and old.data == row.data
-        ):
-            if legacy or committed is not None or first is None or earliest is None:
+        if _same_trade(old, row):
+            if legacy or committed is not None or earliest is None:
                 return None
-            return (*identity, digest), max(first, earliest)
-    content = repr((row.instrument.model_dump(), row.provenance.event_at, row.data.model_dump()))
-    key: _ConflictKey = (*identity, sha256(content.encode()).hexdigest())
+            if first is not None:
+                return (*identity, digest), max(first, earliest)
+    key: _ConflictKey = (*identity, _trade_variant_key(row))
     db.execute(
         """
         INSERT INTO micro_trade_conflicts_v1
@@ -397,6 +442,19 @@ def _record_conflict(
         (*key, row.model_dump_json(exclude={"provenance": {"committed_at"}}), earliest),
     )
     return (key, earliest) if earliest is not None else None
+
+
+def _trade_variant_key(row: MicroObservation) -> str:
+    content = repr((row.instrument.model_dump(), row.provenance.event_at, row.data.model_dump()))
+    return f"{row.provenance.quality}:{sha256(content.encode()).hexdigest()}"
+
+
+def _same_trade(old: MicroObservation, new: MicroObservation) -> bool:
+    return (
+        old.instrument == new.instrument
+        and old.provenance.event_at == new.provenance.event_at
+        and old.data == new.data
+    )
 
 
 def _event_key(row: MicroObservation) -> str:

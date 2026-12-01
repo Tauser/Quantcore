@@ -144,6 +144,28 @@ exato ou de cobertura desde a âncora produz `insufficient`. Denominadores
 nulos produzem `domain`. VWAP calculado diretamente sobre trades fica
 no escopo da F2.3. [Auditoria do catálogo](reviews/phase2.2-technical-indicators.md)
 
+## Fluxo observado de trades v1
+
+`quantcore.quantitative.orderflow_trades.trade_flow` calcula métricas de
+uma única população de negócios, com janela semiaberta de execução e corte
+de disponibilidade. O lado agressor vem do indicador buyer-is-maker.
+Volume é quantidade base e nocional é preço vezes quantidade base em
+cotação. Delta é compra menos venda, por unidade. Delta percentual divide
+o delta base pelo volume base total observado. Frequência divide a contagem
+de registros pelo trecho decorrido da janela, em segundos. A razão
+compra/venda usa volumes base. O VWAP de trades divide o nocional observado
+pelo volume base. Tamanho médio, mediana e percentis R7 p25/p75/p95
+referem-se à quantidade base por registro. Resultados carregam versão,
+revisão, corte, população, lacunas internas, conflitos e qualidade RPI.
+
+Uma janela anterior ao fim solicitado é provisória. Uma janela fechada
+pode ganhar revisão quando chegar evidência tardia. Revisões preservam o
+corte anterior. Janela vazia ou conflito visível gera métricas ausentes.
+Com observações válidas, razões sem denominador são nulas. As métricas
+de cobertura descrevem a amostra fornecida. O chamador verifica lacunas,
+pendências e quarentena da fonte para uso confirmatório.
+[Validação do recorte](reviews/phase2.3-trade-flow.md)
+
 Comparar lotes e atualizações incrementais a referências independentes. Usar igualdade quando o cálculo contratual for exato e tolerância declarada quando houver aproximação. Testar janelas mínimas, série constante, dados ausentes, valores extremos e concordância entre lote e incremental. Preservar versão da fórmula, parâmetros e janela de dados em cada resultado reproduzível.
 
 A Fase 3 usará resultados validados para regimes, tendência, mudanças de volatilidade, suportes e resistências, rompimentos, anomalias de volume, correlação, rotação de capital, dominância, liquidez, desequilíbrio do book e análise multi-timeframe. Alinhar séries por disponibilidade e usar observações finalizadas quando a regra exigir. Relatar a cobertura quando algum insumo necessário faltar.

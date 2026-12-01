@@ -263,6 +263,16 @@ cortes. Pendências novas sem recibo ficam no ledger e não alteram a visão
 do corte. Para métricas confirmatórias, verifique o ledger, a qualificação
 e a cobertura de cada feed. [Auditoria de entrada 2.3](reviews/phase2.3-market-data-entry.md)
 
+Observações de uma identidade podem carregar campos opcionais novos,
+como classificação RPI. Cada enriquecimento tem seu próprio recibo e
+cursor. Consumidores deduplicam e conciliam apenas versões visíveis no
+corte. Reentrega saudável de uma divergência inicialmente sem relógio
+acrescenta evidência sem alterar o original. `trade_conflict_status`
+distingue IDs em quarentena no corte, legado sem timestamp e pendências
+na leitura atual. Para uma verificação consistente, consulte essa
+informação e a série de trades na mesma cópia congelada.
+[Revisão do recorte](reviews/phase2.3-trade-flow.md)
+
 ### Estatísticas OHLCV
 
 O envelope OHLCV Spot v3 e o candle Futures v2 incluem `statistics`

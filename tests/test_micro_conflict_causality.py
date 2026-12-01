@@ -78,6 +78,9 @@ def test_physical_conflict_is_only_visible_from_its_durable_receipt(
         # Independent connection sees the conflict on disk before the release.
         assert conflict_rows(path) == [(0, at(10).isoformat(timespec="microseconds"), None)]
         assert visible(store, 12, kind)
+        assert store.trade_conflict_status(
+            "spot", "TESTUSD", kind, as_of=at(12)
+        ).pending_at_read == (4,)
         return at(12)
 
     result = store.write_micro([observation("4", 10, kind=kind)], release=after_first_commit)
@@ -85,6 +88,8 @@ def test_physical_conflict_is_only_visible_from_its_durable_receipt(
     store = SQLiteMicroStore(path)
     assert visible(store, 2, kind) and visible(store, 11, kind)
     assert not visible(store, 12, kind) and not visible(store, 20, kind)
+    assert store.trade_conflict_status("spot", "TESTUSD", kind, as_of=at(11)).effective == ()
+    assert store.trade_conflict_status("spot", "TESTUSD", kind, as_of=at(12)).effective == (4,)
     assert visible(store, 20, other)
     assert len(store.read_micro("spot", "TESTUSD", kind=kind)) == 1
 
@@ -126,9 +131,51 @@ def test_original_unqualified_conflict_has_no_invented_receipt(tmp_path: Path) -
     store = SQLiteMicroStore(path)
     store.write_micro([observation("3", 1)], release=lambda: at(2))
     store.write_micro([observation("4", 8, healthy=False)], release=lambda: at(10))
-    store.write_micro([observation("4", 15)], release=lambda: at(20))
     assert conflict_rows(path) == [(0, None, None)]
-    assert visible(store, 100)
+    assert visible(store, 10)
+    store.write_micro([observation("4", 15)], release=lambda: at(20))
+    assert set(conflict_rows(path)) == {
+        (0, None, None),
+        (0, at(15).isoformat(timespec="microseconds"), at(20).isoformat(timespec="microseconds")),
+    }
+    assert visible(store, 19)
+    assert not visible(store, 20)
+
+
+@pytest.mark.parametrize(
+    ("kind", "key", "known", "contradictory"),
+    [("trade", "is_rpi", True, False), ("aggregate_trade", "non_rpi_quantity", "1", "0")],
+)
+def test_enrichment_keeps_its_own_receipt_and_later_conflict(
+    tmp_path: Path, kind: TradeKind, key: str, known, contradictory
+) -> None:
+    path = tmp_path / "enrichment.sqlite"
+    store = SQLiteMicroStore(path)
+    baseline = observation("3", 1, kind=kind)
+
+    def update(second: int, value) -> MicroObservation:
+        received = observation("3", second, kind=kind)
+        body = received.model_dump()
+        body["data"][key] = value
+        return MicroObservation.model_validate(body)
+
+    enhanced = update(3, known)
+    store.write_micro([baseline], release=lambda: at(2))
+    assert store.write_micro([enhanced], release=lambda: None).inserted == 1
+    reopened = SQLiteMicroStore(path)
+    assert len(reopened.read_micro("spot", "TESTUSD", kind=kind, as_of=at(3))) == 1
+    result = reopened.write_micro([update(4, known)], release=lambda: at(5))
+    assert (result.inserted, result.duplicates, result.gaps) == (0, 1, 0)
+    early = reopened.read_micro("spot", "TESTUSD", kind=kind, as_of=at(4))
+    assert [getattr(row.data, key) for _, row in early] == [None]
+    ready = reopened.read_micro("spot", "TESTUSD", kind=kind, as_of=at(5))
+    assert [getattr(row.data, key) for _, row in ready] == [None, getattr(enhanced.data, key)]
+    assert ready[-1][1].provenance.committed_at == at(5)
+    conflict = reopened.write_micro([update(6, contradictory)], release=lambda: at(7))
+    assert conflict.conflicts == 1
+    assert reopened.read_micro("spot", "TESTUSD", kind=kind, as_of=at(6)) == ready
+    assert not visible(reopened, 7, kind)
+    assert len(reopened.read_micro("spot", "TESTUSD", kind=kind)) == 2
 
 
 def test_nested_writer_does_not_certify_another_pending_divergence(tmp_path: Path) -> None:
@@ -171,6 +218,7 @@ def test_v3_legacy_conflict_stays_quarantined_at_every_cutoff_and_after_replay(
 
     migrated = SQLiteMicroStore(path)
     assert not visible(migrated, 2) and not visible(migrated, 100)
+    assert migrated.trade_conflict_status("spot", "TESTUSD", "trade", as_of=at(2)).legacy == (4,)
     migrated.write_micro([observation("4.00", 40)], release=lambda: at(50))
     migrated.initialize_micro()
     assert conflict_rows(path) == [(1, None, None)]
