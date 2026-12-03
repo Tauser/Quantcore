@@ -1,5 +1,6 @@
 """Sampled liquidation snapshots, without inferring unobserved liquidations."""
 
+from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -13,6 +14,12 @@ from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
 from quantcore.quantitative.metrics import _decimal, _fraction, calculate
 
 _STAMP = TypeAdapter[datetime](UTCTimestamp)
+
+
+class LiquidationPriceConcentration(FuturesContract):
+    price: ExactDecimal
+    observed_base: ExactDecimal
+    share: ExactDecimal
 
 
 class ObservedLiquidations(FuturesContract):
@@ -36,8 +43,45 @@ class ObservedLiquidations(FuturesContract):
     zscore_executed_base: ExactDecimal | None
     minimum_execution_price: ExactDecimal | None
     maximum_execution_price: ExactDecimal | None
+    price_concentration: tuple[LiquidationPriceConcentration, ...]
+    unpriced_executed_base: ExactDecimal | None
     observed_per_second: ExactDecimal | None
     references: tuple[str, ...]
+
+
+class LiquidationWindowStatistics(FuturesContract):
+    windows: tuple[ObservedLiquidations, ...]
+    mean_count: ExactDecimal
+    latest_count_zscore: ExactDecimal | None
+    count_percentile: ExactDecimal
+
+
+def liquidation_window_statistics(
+    windows: tuple[ObservedLiquidations, ...], *, percentile: Decimal
+) -> LiquidationWindowStatistics:
+    """Summarize explicit sampled windows without interpreting silence as zero activity."""
+    if not windows:
+        raise ValueError("liquidation windows are required")
+    first = windows[0]
+    if any(
+        window.instrument != first.instrument
+        or window.as_of != first.as_of
+        or not window.count
+        or window.estimated_quote_notional is None
+        for window in windows
+    ) or any(right.start < left.end for left, right in zip(windows, windows[1:], strict=False)):
+        raise ValueError("windows must be nonempty, ordered, nonoverlapping and comparable")
+    counts = tuple(Decimal(window.count) for window in windows)
+    try:
+        zscore = calculate("zscore", counts)
+    except ValueError:
+        zscore = None
+    return LiquidationWindowStatistics(
+        windows=windows,
+        mean_count=calculate("mean", counts),
+        latest_count_zscore=zscore,
+        count_percentile=calculate("percentile", counts, percentile=percentile),
+    )
 
 
 class LiquidationVolumeRatio(FuturesContract):
@@ -115,6 +159,17 @@ def observed_liquidations(
 
     amounts = tuple(item.filled_base for item in data)
     prices = tuple(item.average_price for item in data if item.filled_base and item.average_price)
+    price_groups: dict[Decimal, Fraction] = defaultdict(Fraction)
+    for item in data:
+        if item.filled_base and item.average_price:
+            price_groups[item.average_price] += _fraction(item.filled_base)
+    known_total = sum(price_groups.values(), Fraction(0))
+    concentration = tuple(
+        LiquidationPriceConcentration(
+            price=price, observed_base=_decimal(amount), share=_decimal(amount / known_total)
+        )
+        for price, amount in sorted(price_groups.items())
+    )
     try:
         zscore = calculate("zscore", amounts)
     except ValueError:
@@ -150,6 +205,15 @@ def observed_liquidations(
         zscore_executed_base=zscore,
         minimum_execution_price=min(prices) if prices else None,
         maximum_execution_price=max(prices) if prices else None,
+        price_concentration=concentration,
+        unpriced_executed_base=_decimal(
+            sum(
+                (_fraction(item.filled_base) for item in data if not item.average_price),
+                Fraction(0),
+            )
+        )
+        if data
+        else None,
         observed_per_second=_decimal(Fraction(len(data) * 1_000_000, duration)) if data else None,
         references=tuple(
             f"{row.resource}:{cast(datetime, row.event_at).isoformat()}:"

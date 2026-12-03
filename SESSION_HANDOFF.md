@@ -16,7 +16,7 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 - F2.3 verificada com 466 testes, 3.528 trades e 379 estados de book.
   Um teste de reconexão teve timeout sob carga e passou no gate serial.
   [Validação](docs/reviews/phase2.3-orderflow.md)
-- F2.4 em andamento. Gate com 481 testes. Smokes conferiram 118 pares
+- F2.4 em andamento. Gate com 482 testes. Smokes conferiram 118 pares
   mark/index, duas liquidações e 40 candles Spot/Futures pareados em
   snapshot sem conflitos. Faltam métricas complementares e gate integrado.
   [Checkpoint](docs/reviews/phase2.4-market-smoke.md)

@@ -47,3 +47,9 @@ comparou absoluto e bps com cálculo Decimal independente.
 O gate subsequente passou com 481 testes. A correção geral da leitura
 histórica de conflitos e revisões Spot permanece pendente. Esta evidência
 qualifica apenas o snapshot sem conflitos, no corte observado.
+
+As liquidações agora expõem concentração por preço médio de execução, volume
+executado sem preço, e estatísticas em janelas não vazias. A concentração
+é uma distribuição sobre volumes com preço conhecido. O teste de janela
+silenciosa confirma que ela não é tratada como zero. O gate subsequente
+passou com 482 testes. O smoke de duas liquidações BTC foi repetido.

@@ -20,6 +20,9 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   da F2.4, validar a cobertura e executar auditoria e gate integrado.
 - **Basis Spot/Futures** Smoke comparou 40 candles BTC em snapshot congelado
   sem conflitos. Gate com 481 testes. [Evidência](../reviews/phase2.4-market-smoke.md)
+- **Liquidações** Concentração por preço e estatísticas de janelas amostrais
+  passaram em gate com 482 testes. Falta validação de todas as relações e
+  auditoria integrada da F2.4.
 - **Smoke USD-M** 118 pares mark/index e duas liquidações BTC. Gate com
   480 testes. [Evidência e benchmark](../reviews/phase2.4-market-smoke.md)
 - **Recorte basis/ratios/liquidações** Gate com 478 testes. Seis médias
