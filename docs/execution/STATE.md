@@ -16,8 +16,10 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Continuar a F2.4 por pareamento de funding e correlações,
-  preservando os limites de fontes e a qualificação de candles Spot.
+- **Próxima ação** Continuar a F2.4 por basis, populações long/short e
+  liquidações, com fontes qualificadas e testes integrados.
+- **Pareamento e correlação** Gate com 473 testes. Métodos testados com
+  fixtures sintéticas. [Auditoria](../reviews/phase2.4-alignment.md)
 - **Funding e OI** Gate com 470 testes e comparação independente de seis
   estatísticas por ativo na amostra real. [Auditoria](../reviews/phase2.4-funding.md)
 - **Gate 2.3** 466 testes e smoke com 3.528 trades e 379 estados de book.
