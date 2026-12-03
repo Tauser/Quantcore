@@ -36,8 +36,10 @@ def liquidation():
 
 def test_sampled_liquidation_is_deduplicated_and_keeps_fill_semantics():
     event = liquidation()
+    alternate = event.model_dump()
+    alternate["data"]["filled_base"] = Decimal("2.00")
     result = observed_liquidations(
-        [event, event],
+        [event, event, FuturesObservation.model_validate(alternate)],
         start=START,
         end=START + timedelta(seconds=3),
         as_of=START + timedelta(seconds=4),

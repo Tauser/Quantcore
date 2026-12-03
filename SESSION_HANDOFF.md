@@ -16,10 +16,9 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 - F2.3 verificada com 466 testes, 3.528 trades e 379 estados de book.
   Um teste de reconexão teve timeout sob carga e passou no gate serial.
   [Validação](docs/reviews/phase2.3-orderflow.md)
-- F2.4 em andamento. Gate com 486 testes. Smokes conferiram 118 pares
-  mark/index, duas liquidações e 40 candles Spot/Futures pareados em
-  snapshot sem conflitos. Faltam métricas complementares e gate integrado.
-  [Checkpoint](docs/reviews/phase2.4-market-smoke.md)
+- F2.4 verificada na branch própria. Gate com 486 testes; evidências reais
+  e sintéticas e restrições estão na [auditoria integrada](docs/reviews/phase2.4-integrated.md).
+  Próximo incremento elegível a avaliar: F2.5. Integração com main pendente.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

@@ -38,6 +38,8 @@ class DerivativesReplay:
         cutoff = _STAMP.validate_python(as_of)
         if self._cutoff is not None and cutoff < self._cutoff:
             raise ValueError("replay cutoff cannot move backwards")
+        if observation.committed_at is None or observation.committed_at > cutoff:
+            raise ValueError("replay observation must be committed by the cutoff")
         if len(self._rows) >= self._limit:
             raise ValueError("replay capacity exceeded")
         candidate = (*self._rows, observation)

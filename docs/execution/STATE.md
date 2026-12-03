@@ -16,9 +16,8 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Confrontar os métodos da F2.4 com todos os critérios,
-  incluindo paridade incremental e qualificações, e executar auditoria
-  e gate integrado.
+- **Próxima ação** Ao receber pedido de continuidade, avaliar a entrada da
+  F2.5 e suas dependências e gates. A F2.4 foi verificada na branch própria.
 - **Catálogo de derivativos** Gate com 483 testes e smokes repetidos.
   [Auditoria](../reviews/phase2.4-registry.md)
 - **Replay quantitativo** Paridade de OI, funding e ratios demonstrada em
@@ -68,5 +67,5 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 | 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
 | 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
-| 02.4 | in_progress | `codex/derivatives-quantitative-metrics` | [Open interest](../reviews/phase2.4-open-interest.md) | Funding, basis, ratios, liquidações e gate integrado pendentes |
+| 02.4 | verified | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Limites de Spot e cobertura amostral registrados; integração com main pendente |
 | 02.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

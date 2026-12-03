@@ -134,14 +134,14 @@ def observed_liquidations(
     if not rows or any(not isinstance(row.data, Liquidation) for row in rows):
         raise ValueError("liquidation observations and instrument are required")
     instrument = rows[0].instrument
-    visible: dict[tuple[datetime, str], FuturesObservation] = {}
+    visible: dict[tuple[datetime, tuple[object, ...]], FuturesObservation] = {}
     for row in rows:
         if row.instrument != instrument:
             raise ValueError("liquidations cannot mix instruments")
         if row.committed_at is None or row.committed_at > cutoff or row.event_at is None:
             continue
         if start <= row.event_at < end:
-            key = (row.event_at, row.data.model_dump_json())
+            key = (row.event_at, tuple(row.data.model_dump().values()))
             old = visible.get(key)
             if old is None or row.committed_at < cast(datetime, old.committed_at):
                 visible[key] = row
