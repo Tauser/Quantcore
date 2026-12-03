@@ -9,15 +9,16 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 - **Gate da migração** `scripts/check.py` no venv do Windows, Python 3.14.4.
   Ruff lint e formato, mypy, 196 testes, pip check e validação estática de 19
   perfis e oito skills aprovados. [Auditoria](../reviews/manager-pack-migration.md)
-- **Branch atual** `codex/orderflow-microstructure-metrics`, a partir da F2.2
-  em `f81c063`, confirmada no origin.
+- **Branch atual** `codex/derivatives-quantitative-metrics`, a partir da F2.3
+  em `3608ce2`, confirmada no origin.
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Qualificar os insumos USD-M e iniciar
-  [2.4 — métricas de derivativos](../roadmap/prompts/02.4-derivatives-metrics.md).
+- **Próxima ação** Continuar a F2.4 com funding, correlações e validação
+  numérica independente da amostra real de open interest.
+  [Recorte e limites](../reviews/phase2.4-open-interest.md)
 - **Gate 2.3** 466 testes e smoke com 3.528 trades e 379 estados de book.
   Uma primeira execução concorrente teve timeout e a execução isolada e o
   gate serial passaram. [Auditoria](../reviews/phase2.3-orderflow.md)
@@ -50,4 +51,5 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 | 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
 | 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
-| 02.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 02.4 | in_progress | `codex/derivatives-quantitative-metrics` | [Open interest](../reviews/phase2.4-open-interest.md) | Funding, basis, ratios, liquidações e gate integrado pendentes |
+| 02.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

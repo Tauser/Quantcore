@@ -15,8 +15,10 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   [Auditoria](docs/reviews/phase2.2-technical-indicators.md)
 - F2.3 verificada com 466 testes, 3.528 trades e 379 estados de book.
   Um teste de reconexão teve timeout sob carga e passou no gate serial.
-  Retomar pela qualificação de dados e métricas da F2.4.
   [Validação](docs/reviews/phase2.3-orderflow.md)
+- F2.4 iniciada com estatísticas de open interest e coleta USD‑M de BTC e ETH.
+  Gate com 468 testes. Funding e demais métricas permanecem pendentes.
+  [Checkpoint](docs/reviews/phase2.4-open-interest.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
