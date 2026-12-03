@@ -30,6 +30,7 @@ foram exercitados sobre a amostra, sem comparação numérica independente
 de cada métrica. SHA-256 do banco local
 `f79cbcc296da6cd566811177bf953155e2b8e7f2c79ed323d37195a4a90658e7`.
 
-O próximo recorte deve acrescentar validação independente sobre amostra real,
-correlações e funding, com semântica de fonte e períodos. Basis Spot depende
+O recorte seguinte acrescentou validação independente de três estatísticas
+do OI e estatísticas básicas de funding. [Validação](phase2.4-funding.md)
+Restam correlações e funding complementar. Basis Spot depende
 da qualificação dos candles Spot. Restam ratios, liquidações e benchmark.
