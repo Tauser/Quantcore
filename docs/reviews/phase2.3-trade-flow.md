@@ -53,9 +53,9 @@ passagem separada da cronometragem.
 | 1.024 | 30.751 | 33,04 | 34,78 | 36,64 | 0,656 | 1.328.026 |
 | 4.096 | 27.469 | 153,90 | 172,10 | 177,32 | 2,938 | 5.635.048 |
 
-## Escopo pendente
+## Escopo do checkpoint inicial
 
 CVD com reinício e procedência, perfil de volume, métricas estáticas
 e dinâmicas do book, estimativa de execução, composição de resultados e
 gate integrado da F2.3. A leitura causal e as métricas de trades servem
-de base para esses recortes.
+de base para esses recortes. [Gate integrado](phase2.3-orderflow.md)

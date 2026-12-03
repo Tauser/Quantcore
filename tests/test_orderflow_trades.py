@@ -85,6 +85,7 @@ def test_exact_volumes_notional_ratios_and_type7_size_percentiles() -> None:
         "p25_size": "1.5",
         "p75_size": "2.5",
         "p95_size": "2.9",
+        "size_distribution": [{"size_base": "1", "count": 1}, {"size_base": "3", "count": 1}],
         "aggressive_buy_share": "0.75",
         "buy_record_share": "0.5",
     }

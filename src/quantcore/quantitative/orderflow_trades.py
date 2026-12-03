@@ -7,7 +7,7 @@ percentiles use base quantity per observed record. Frequencies divide by the
 elapsed part of the requested window (including empty periods).
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -70,6 +70,11 @@ class TradeSelection(TradeWindow):
     records: tuple[ObservedTrade, ...]
 
 
+class SizeFrequency(MicroContract):
+    size_base: ExactDecimal
+    count: int
+
+
 class TradeMetrics(MicroContract):
     buy_base: ExactDecimal
     sell_base: ExactDecimal
@@ -88,6 +93,7 @@ class TradeMetrics(MicroContract):
     p25_size: ExactDecimal | None
     p75_size: ExactDecimal | None
     p95_size: ExactDecimal | None
+    size_distribution: tuple[SizeFrequency, ...]
     aggressive_buy_share: ExactDecimal | None
     buy_record_share: ExactDecimal | None
 
@@ -271,6 +277,10 @@ def _metrics(selection: TradeSelection) -> TradeMetrics:
         p25_size=percentile(25),
         p75_size=percentile(75),
         p95_size=percentile(95),
+        size_distribution=tuple(
+            SizeFrequency(size_base=_decimal(_fraction(size)), count=occurrences)
+            for size, occurrences in sorted(Counter(sizes).items())
+        ),
         aggressive_buy_share=_ratio(buys, size_total),
         buy_record_share=_ratio(Fraction(buy_count), Fraction(count)),
     )

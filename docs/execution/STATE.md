@@ -1,6 +1,6 @@
 # Estado da execução — QUANT CORE
 
-Atualizado em 2026-12-01 (America/Sao_Paulo).
+Atualizado em 2026-12-03 (America/Sao_Paulo).
 
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
@@ -16,9 +16,11 @@ Atualizado em 2026-12-01 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Implementar CVD com reinício explícito, perfil de volume e
-  métricas do book na [F2.3](../roadmap/prompts/02.3-orderflow-microstructure.md).
-  Usar os insumos qualificados e manter cobertura separada por feed.
+- **Próxima ação** Qualificar os insumos USD-M e iniciar
+  [2.4 — métricas de derivativos](../roadmap/prompts/02.4-derivatives-metrics.md).
+- **Gate 2.3** 466 testes e smoke com 3.528 trades e 379 estados de book.
+  Uma primeira execução concorrente teve timeout e a execução isolada e o
+  gate serial passaram. [Auditoria](../reviews/phase2.3-orderflow.md)
 - **Recorte 2.3 de agressão** Gate com 421 testes. Smoke de 3.528 trades
   observados em Spot e USD‑M. Revisão independente confirmou disponibilidade
   de enriquecimentos e quarentena no corte. [Validação](../reviews/phase2.3-trade-flow.md)
@@ -47,5 +49,5 @@ Atualizado em 2026-12-01 (America/Sao_Paulo).
 | 01.6 | verified (transição restrita) | `ccd756a` no origin | [Auditoria](../reviews/phase1.6-market-data.md) | Consumo confirmatório limitado a USD‑M final qualificado |
 | 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
-| 02.3 | in_progress | `codex/orderflow-microstructure-metrics` | [Entrada](../reviews/phase2.3-market-data-entry.md) e [agressão observada](../reviews/phase2.3-trade-flow.md) verificadas | CVD, perfil de volume, book e gate integrado pendentes |
+| 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
 | 02.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

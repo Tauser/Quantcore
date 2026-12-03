@@ -5,6 +5,7 @@ from decimal import Decimal
 from quantcore.domain.microstructure import (
     BestQuote,
     BookDelta,
+    BookLevels,
     BookSnapshot,
     BookState,
     Market,
@@ -30,6 +31,15 @@ class LocalBook:
         self._asks = {level.price: level for level in snapshot.asks}
         self._bridged = False
         self._invalid = False
+
+    def observed_levels(self) -> BookLevels:
+        """Return immutable levels of a bridged generation within its known range."""
+        if not self._bridged or self._invalid:
+            raise BookInvalid("book depth requires a synchronized generation")
+        return BookLevels(
+            bids=tuple(self._bids[price] for price in sorted(self._bids, reverse=True)),
+            asks=tuple(self._asks[price] for price in sorted(self._asks)),
+        )
 
     def apply(self, delta: BookDelta) -> BookState | None:
         if self._invalid:

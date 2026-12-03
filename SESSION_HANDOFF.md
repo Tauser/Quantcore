@@ -1,6 +1,6 @@
 # QUANT CORE — handoff
 
-Atualizado em 2026-12-01 (America/Sao_Paulo).
+Atualizado em 2026-12-03 (America/Sao_Paulo).
 
 - Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
   sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
@@ -13,10 +13,10 @@ Atualizado em 2026-12-01 (America/Sao_Paulo).
 - F2.2 verificada na branch `codex/technical-indicators`. O catálogo tem
   44 indicadores, gate com 406 testes e smoke de 524 resultados reais.
   [Auditoria](docs/reviews/phase2.2-technical-indicators.md)
-- F2.3 em andamento. Entrada verificada com 379 estados de book reconstruídos.
-  Agressão observada validada com 421 testes e 3.528 trades reais. Retomar
-  por CVD, perfil de volume e métricas do book.
-  [Validação](docs/reviews/phase2.3-trade-flow.md)
+- F2.3 verificada com 466 testes, 3.528 trades e 379 estados de book.
+  Um teste de reconexão teve timeout sob carga e passou no gate serial.
+  Retomar pela qualificação de dados e métricas da F2.4.
+  [Validação](docs/reviews/phase2.3-orderflow.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

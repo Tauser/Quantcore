@@ -155,7 +155,8 @@ o delta base pelo volume base total observado. Frequência divide a contagem
 de registros pelo trecho decorrido da janela, em segundos. A razão
 compra/venda usa volumes base. O VWAP de trades divide o nocional observado
 pelo volume base. Tamanho médio, mediana e percentis R7 p25/p75/p95
-referem-se à quantidade base por registro. Resultados carregam versão,
+referem-se à quantidade base por registro. A distribuição lista a
+frequência observada de cada tamanho distinto. Resultados carregam versão,
 revisão, corte, população, lacunas internas, conflitos e qualidade RPI.
 
 Uma janela anterior ao fim solicitado é provisória. Uma janela fechada
@@ -165,6 +166,56 @@ Com observações válidas, razões sem denominador são nulas. As métricas
 de cobertura descrevem a amostra fornecida. O chamador verifica lacunas,
 pendências e quarentena da fonte para uso confirmatório.
 [Validação do recorte](reviews/phase2.3-trade-flow.md)
+
+### CVD e perfil de volume
+
+O CVD soma volume base e nocional com sinal positivo para agressão de
+compra e negativo para venda. Inicia na abertura da janela fornecida.
+Quando configurada, a cadência de reset se ancora nessa origem. O ponto
+carrega a maior disponibilidade já incluída no segmento. Janelas sem
+negócios deixam a sequência vazia. A cobertura observada e a revisão
+propagam lacunas e conflitos.
+
+O perfil divide a grade de preços em bins de múltiplos de tick,
+ancorados em zero, com limites inferiores inclusivos e superiores
+exclusivos. Cada bin soma base, cotação e deltas observados. O POC
+seleciona o bin de maior volume base. Para atingir a área de valor
+(70% por padrão), a expansão escolhe o próximo bin ocupado de maior
+volume, começando no POC. Empates favorecem o menor preço. VAL é o limite
+inferior e VAH o superior exclusivo. Lacunas não recebem volume; preço
+fora do tick informado invalida o perfil.
+
+### Book qualificado, OFI e execução hipotética
+
+O replay preserva instrumento, geração, predecessor, recibos e limites
+de preço do snapshot. Uma view é elegível após seu próprio recibo e os
+da cadeia aplicada até ela. O cálculo verifica idade, lados visíveis
+e ausência de cruzamento. Preços usam cotação por unidade base,
+quantidades usam base e notionais usam cotação.
+
+- Mid é a média do bid e ask. Spread é ask menos bid, relativo ao mid
+  em razão ou bps. Microprice pondera cada melhor preço pelo tamanho
+  da fila oposta.
+- Profundidade top-N e por faixa de bps mede volume base e nocional
+  de cada lado. A cobertura informa se a solicitação cabe na faixa
+  conhecida. Imbalance é `(bid − ask)/(bid + ask)` sobre volumes top-N.
+  A variante pondera por distância ao mid com peso linear no raio
+  igual à maior distância top-N mais o spread. HHI soma os quadrados
+  das participações de volume em cada lado.
+- Mudanças por nível são quantidades líquidas visíveis. OFI usa
+  `I(b₁≥b₀)qᵇ₁ − I(b₁≤b₀)qᵇ₀ − I(a₁≤a₀)qᵃ₁ + I(a₁≥a₀)qᵃ₀`,
+  com os melhores preços, suas filas e predecessor comprovado. A
+  frequência usa o intervalo entre recebimentos. Variações de mid,
+  spread e imbalance e o delta de trades podem ser apresentados lado
+  a lado com instrumento, janela e corte comuns. A relação é descritiva.
+  [Cont, Kukanov e Stoikov](https://arxiv.org/abs/1011.6402)
+- A estimativa de execução percorre a fila oposta disponível por preço,
+  reporta saldo, VWAP e pior preço da parcela hipoteticamente preenchida.
+  Slippage é a diferença adversa para a melhor cotação em bps. O impacto
+  estático usa distância adversa ao mid. Ambos usam o snapshot visível,
+  sem pressupor reposição ou execução real.
+
+[Gate integrado da F2.3](reviews/phase2.3-orderflow.md)
 
 Comparar lotes e atualizações incrementais a referências independentes. Usar igualdade quando o cálculo contratual for exato e tolerância declarada quando houver aproximação. Testar janelas mínimas, série constante, dados ausentes, valores extremos e concordância entre lote e incremental. Preservar versão da fórmula, parâmetros e janela de dados em cada resultado reproduzível.
 
