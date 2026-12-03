@@ -16,8 +16,10 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Continuar a F2.4 por basis, populações long/short e
-  liquidações, com fontes qualificadas e testes integrados.
+- **Próxima ação** Completar as métricas de liquidações e relações
+  Spot/Futures da F2.4, com smoke real, benchmark e gate integrado.
+- **Recorte basis/ratios/liquidações** Gate com 478 testes. Seis médias
+  de ratios conferidas em amostras reais. [Auditoria](../reviews/phase2.4-basis-ratios-liquidations.md)
 - **Pareamento e correlação** Gate com 473 testes. Métodos testados com
   fixtures sintéticas. [Auditoria](../reviews/phase2.4-alignment.md)
 - **Funding e OI** Gate com 470 testes e comparação independente de seis

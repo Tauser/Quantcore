@@ -1,0 +1,104 @@
+"""Sampled liquidation snapshots, without inferring unobserved liquidations."""
+
+from collections.abc import Iterable
+from datetime import datetime, timedelta
+from decimal import Decimal
+from fractions import Fraction
+from typing import Literal, cast
+
+from pydantic import TypeAdapter
+
+from quantcore.domain.futures import FuturesContract, FuturesObservation, Liquidation
+from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
+from quantcore.quantitative.metrics import _decimal, _fraction, calculate
+
+_STAMP = TypeAdapter[datetime](UTCTimestamp)
+
+
+class ObservedLiquidations(FuturesContract):
+    coverage: Literal["sampled"] = "sampled"
+    instrument: str
+    start: UTCTimestamp
+    end: UTCTimestamp
+    as_of: UTCTimestamp
+    count: int
+    available_at: UTCTimestamp | None
+    buy_original_base: ExactDecimal | None
+    sell_original_base: ExactDecimal | None
+    buy_last_fill_base: ExactDecimal | None
+    sell_last_fill_base: ExactDecimal | None
+    buy_executed_base: ExactDecimal | None
+    sell_executed_base: ExactDecimal | None
+    estimated_quote_notional: ExactDecimal | None
+    mean_executed_base: ExactDecimal | None
+    p50_executed_base: ExactDecimal | None
+    observed_per_second: ExactDecimal | None
+    references: tuple[str, ...]
+
+
+def observed_liquidations(
+    observations: Iterable[FuturesObservation], *, start: datetime, end: datetime, as_of: datetime
+) -> ObservedLiquidations:
+    start, end, cutoff = (_STAMP.validate_python(x) for x in (start, end, as_of))
+    if not start < end <= cutoff:
+        raise ValueError("a closed liquidation window must precede the cutoff")
+    rows = tuple(observations)
+    if not rows or any(not isinstance(row.data, Liquidation) for row in rows):
+        raise ValueError("liquidation observations and instrument are required")
+    instrument = rows[0].instrument
+    visible: dict[tuple[datetime, str], FuturesObservation] = {}
+    for row in rows:
+        if row.instrument != instrument:
+            raise ValueError("liquidations cannot mix instruments")
+        if row.committed_at is None or row.committed_at > cutoff or row.event_at is None:
+            continue
+        if start <= row.event_at < end:
+            key = (row.event_at, row.data.model_dump_json())
+            old = visible.get(key)
+            if old is None or row.committed_at < cast(datetime, old.committed_at):
+                visible[key] = row
+    selected = tuple(visible.values())
+    data = tuple(cast(Liquidation, row.data) for row in selected)
+    duration = (end - start) // timedelta(microseconds=1)
+
+    def total(side: str, field: str) -> Decimal:
+        return _decimal(
+            sum(
+                (_fraction(getattr(item, field)) for item in data if item.order_side == side),
+                Fraction(0),
+            )
+        )
+
+    amounts = tuple(item.filled_base for item in data)
+    # A positive cumulative fill with an unavailable average price has no notional.
+    notional = None
+    if data and all(not item.filled_base or item.average_price for item in data):
+        notional = _decimal(
+            sum(
+                (_fraction(item.filled_base) * _fraction(item.average_price) for item in data),
+                Fraction(0),
+            )
+        )
+    return ObservedLiquidations(
+        instrument=instrument.symbol,
+        start=start,
+        end=end,
+        as_of=cutoff,
+        count=len(data),
+        available_at=max((cast(datetime, row.committed_at) for row in selected), default=None),
+        buy_original_base=total("BUY", "base_quantity") if data else None,
+        sell_original_base=total("SELL", "base_quantity") if data else None,
+        buy_last_fill_base=total("BUY", "last_filled_base") if data else None,
+        sell_last_fill_base=total("SELL", "last_filled_base") if data else None,
+        buy_executed_base=total("BUY", "filled_base") if data else None,
+        sell_executed_base=total("SELL", "filled_base") if data else None,
+        estimated_quote_notional=notional,
+        mean_executed_base=calculate("mean", amounts) if data else None,
+        p50_executed_base=calculate("median", amounts) if data else None,
+        observed_per_second=_decimal(Fraction(len(data) * 1_000_000, duration)) if data else None,
+        references=tuple(
+            f"{row.resource}:{cast(datetime, row.event_at).isoformat()}:"
+            f"{cast(datetime, row.committed_at).isoformat()}"
+            for row in selected
+        ),
+    )
