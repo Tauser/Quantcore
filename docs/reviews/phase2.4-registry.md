@@ -14,3 +14,8 @@ O gate integrado da F2.4 permanece pendente. A documentação e os testes
 devem ser confrontados com todos os critérios da
 [especificação](../roadmap/prompts/02.4-derivatives-metrics.md), incluindo
 paridade incremental e qualificações para consumidores.
+
+O replay incremental de OI, funding e ratios foi comparado ao lote com os
+mesmos eventos e cortes, usando fixtures sintéticas. Um evento rejeitado
+não altera o estado. A memória tem limite explícito. O gate seguinte passou
+com 486 testes. Os demais métodos ainda exigem verificação integrada.

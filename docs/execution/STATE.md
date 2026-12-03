@@ -21,6 +21,8 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   e gate integrado.
 - **Catálogo de derivativos** Gate com 483 testes e smokes repetidos.
   [Auditoria](../reviews/phase2.4-registry.md)
+- **Replay quantitativo** Paridade de OI, funding e ratios demonstrada em
+  fixtures. Gate completo com 486 testes. [Auditoria](../reviews/phase2.4-registry.md)
 - **Basis Spot/Futures** Smoke comparou 40 candles BTC em snapshot congelado
   sem conflitos. Gate com 481 testes. [Evidência](../reviews/phase2.4-market-smoke.md)
 - **Liquidações** Concentração por preço e estatísticas de janelas amostrais
