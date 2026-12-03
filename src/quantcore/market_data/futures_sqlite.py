@@ -189,6 +189,28 @@ class SQLiteFuturesStore(SQLiteCandleStore):
             ).fetchone()
         return _STAMP.validate_python(row[0]) if row[0] is not None else None
 
+    def audit_series_as_of(
+        self, symbol: str, series: str, as_of: datetime
+    ) -> tuple[FuturesObservation, ...]:
+        """Return all durable variants for a series, including conflicting versions."""
+        cutoff = _time_value(as_of)
+        if not symbol or not series:
+            raise ValueError("symbol and series are required")
+        with closing(self._connect()) as db:
+            table = "futures_liquidations_v1" if series == "liquidation" else "futures_series_v1"
+            rows = db.execute(
+                f"SELECT observation, committed_at FROM {table} "
+                "WHERE symbol=? AND series=? AND committed_at<=? "
+                "ORDER BY event_key, committed_at, fingerprint, source",
+                (symbol, series, cutoff),
+            ).fetchall()
+        return tuple(
+            FuturesObservation.model_validate_json(raw).model_copy(
+                update={"committed_at": _STAMP.validate_python(stamp)}
+            )
+            for raw, stamp in rows
+        )
+
     def confirmable_as_of(
         self, symbol: str, as_of: datetime, *, limit: int = 1000
     ) -> tuple[FuturesObservation, ...]:

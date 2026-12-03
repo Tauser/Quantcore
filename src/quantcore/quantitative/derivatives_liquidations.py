@@ -32,8 +32,52 @@ class ObservedLiquidations(FuturesContract):
     estimated_quote_notional: ExactDecimal | None
     mean_executed_base: ExactDecimal | None
     p50_executed_base: ExactDecimal | None
+    p95_executed_base: ExactDecimal | None
+    zscore_executed_base: ExactDecimal | None
+    minimum_execution_price: ExactDecimal | None
+    maximum_execution_price: ExactDecimal | None
     observed_per_second: ExactDecimal | None
     references: tuple[str, ...]
+
+
+class LiquidationVolumeRatio(FuturesContract):
+    liquidation: ObservedLiquidations
+    traded_quote_volume: ExactDecimal
+    volume_reference: str
+    ratio: ExactDecimal | None
+
+
+def liquidation_volume_ratio(
+    liquidation: ObservedLiquidations,
+    *,
+    traded_quote_volume: Decimal,
+    volume_instrument: str,
+    volume_start: datetime,
+    volume_end: datetime,
+    volume_available_at: datetime,
+    volume_reference: str,
+) -> LiquidationVolumeRatio:
+    start, end, available = (
+        _STAMP.validate_python(value) for value in (volume_start, volume_end, volume_available_at)
+    )
+    volume = _fraction(traded_quote_volume)
+    if (
+        volume_instrument != liquidation.instrument
+        or start != liquidation.start
+        or end != liquidation.end
+        or available > liquidation.as_of
+        or available < end
+        or not volume_reference.strip()
+        or volume < 0
+    ):
+        raise ValueError("volume must match the instrument, window and causal cutoff")
+    value = liquidation.estimated_quote_notional
+    return LiquidationVolumeRatio(
+        liquidation=liquidation,
+        traded_quote_volume=traded_quote_volume,
+        volume_reference=volume_reference,
+        ratio=_decimal(_fraction(value) / volume) if value is not None and volume else None,
+    )
 
 
 def observed_liquidations(
@@ -70,6 +114,11 @@ def observed_liquidations(
         )
 
     amounts = tuple(item.filled_base for item in data)
+    prices = tuple(item.average_price for item in data if item.filled_base and item.average_price)
+    try:
+        zscore = calculate("zscore", amounts)
+    except ValueError:
+        zscore = None
     # A positive cumulative fill with an unavailable average price has no notional.
     notional = None
     if data and all(not item.filled_base or item.average_price for item in data):
@@ -95,6 +144,12 @@ def observed_liquidations(
         estimated_quote_notional=notional,
         mean_executed_base=calculate("mean", amounts) if data else None,
         p50_executed_base=calculate("median", amounts) if data else None,
+        p95_executed_base=calculate("percentile", amounts, percentile=Decimal(95))
+        if data
+        else None,
+        zscore_executed_base=zscore,
+        minimum_execution_price=min(prices) if prices else None,
+        maximum_execution_price=max(prices) if prices else None,
         observed_per_second=_decimal(Fraction(len(data) * 1_000_000, duration)) if data else None,
         references=tuple(
             f"{row.resource}:{cast(datetime, row.event_at).isoformat()}:"

@@ -263,6 +263,10 @@ def test_v3_migration_is_additive_and_confirmatory_query_fails_closed(tmp_path):
         row.model_copy(update={"committed_at": committed}),
     )
     assert store.confirmable_as_of(BTC.symbol, released_conflict_at) == ()
+    variants = store.audit_series_as_of(BTC.symbol, "mark_price", released_conflict_at)
+    assert len(variants) == 2
+    assert {row.data.price for row in variants} == {Decimal("20"), Decimal("21")}
+    assert len(store.audit_series_as_of(BTC.symbol, "mark_price", committed)) == 1
 
     assert reopened.write_futures([row]) == 0
     SQLiteCandleStore(db)

@@ -1,0 +1,31 @@
+# F2.4 — Smoke de derivativos e acesso de auditoria
+
+2026-12-03, branch `codex/derivatives-quantitative-metrics`.
+Uma coleta pública de 60 segundos com a CLI USD‑M gravou BTCUSDT e
+ETHUSDT em `.artifacts/audit-2.4/stream.sqlite`. O arquivo passou em
+`integrity_check`, SHA-256
+`34a7eab3573b1d46417575a1dd81728f4b14895231f91c4d999a4fb52577228b`.
+
+`scripts/smoke_derivatives.py` verificou 59 pares mark/index por ativo
+e comparou premium em bps com cálculo Decimal independente. Duas
+liquidações observadas de BTC foram conferidas por contagem, preenchimento
+acumulado e nocional. O feed de liquidações de ETH ficou silencioso na
+amostra. A cobertura de liquidações é amostral.
+
+`audit_series_as_of` retorna todas as variantes persistidas até o corte,
+incluindo conflitos, sem o limite da leitura confirmável anterior. Os
+testes verificam um conflito antes e depois do recibo. As funções de OI
+calculam nocional derivado com preço mark/index anterior, tolerância e
+unidades explícitas. Relações de séries verificam alinhamento sem junção
+para frente e preservam referências.
+
+Benchmark sintético `tests/benchmark_derivatives.py`, Windows 11,
+Python 3.14.4, Ryzen 9 7900X, 10 repetições, OI pré-construído.
+Para 128/512/2048 pontos, p50 foi 1,016/4,099/18,167 ms e p95 foi
+1,122/5,015/23,276 ms. Pico Python rastreado em execução separada foi
+25.760/99.338/416.330 bytes. O benchmark cobre somente OI em memória.
+
+Gate `./.venv/Scripts/python.exe scripts/check.py` passou com 480 testes,
+Ruff, mypy, pip check e validação estática do harness. A revisão foi
+realizada pelo implementador. Faltam validação real de basis Spot/Futures,
+métricas complementares e o gate integrado da F2.4.

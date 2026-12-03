@@ -7,7 +7,10 @@ import pytest
 from test_derivatives_oi import START, row
 
 from quantcore.domain.futures import FuturesObservation
-from quantcore.quantitative.derivatives_liquidations import observed_liquidations
+from quantcore.quantitative.derivatives_liquidations import (
+    liquidation_volume_ratio,
+    observed_liquidations,
+)
 
 pytestmark = pytest.mark.synthetic
 
@@ -46,6 +49,26 @@ def test_sampled_liquidation_is_deduplicated_and_keeps_fill_semantics():
         result.estimated_quote_notional,
     ) == (1, 4, 1, 2, 24)
     assert result.coverage == "sampled" and result.p50_executed_base == Decimal(2)
+    ratio = liquidation_volume_ratio(
+        result,
+        traded_quote_volume=Decimal("48"),
+        volume_instrument="BTCUSDT",
+        volume_start=START,
+        volume_end=START + timedelta(seconds=3),
+        volume_available_at=START + timedelta(seconds=4),
+        volume_reference="synthetic",
+    )
+    assert ratio.ratio == Decimal("0.5")
+    with pytest.raises(ValueError, match="match"):
+        liquidation_volume_ratio(
+            result,
+            traded_quote_volume=Decimal("48"),
+            volume_instrument="ETHUSDT",
+            volume_start=START,
+            volume_end=START + timedelta(seconds=3),
+            volume_available_at=START + timedelta(seconds=4),
+            volume_reference="synthetic",
+        )
     empty = observed_liquidations(
         [event],
         start=START + timedelta(seconds=3),

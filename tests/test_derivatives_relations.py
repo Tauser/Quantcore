@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from quantcore.quantitative.contracts import Sample, SeriesId
-from quantcore.quantitative.derivatives_relations import correlate_aligned
+from quantcore.quantitative.derivatives_relations import correlate_aligned, relative_series_metrics
 
 pytestmark = pytest.mark.synthetic
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -41,6 +41,24 @@ def test_covariance_and_causal_alignment():
             ((point("1", 1), point("2", 2)),),
             as_of=NOW + timedelta(minutes=3),
             tolerance=timedelta(minutes=2),
+        )
+
+
+def test_relative_series_returns_ratio_and_zero_denominator():
+    cutoff = NOW + timedelta(minutes=3)
+    pairs = ((point("10", 1), point("20", 1)), (point("15", 2), point("25", 2)))
+    result = relative_series_metrics(SERIES, SERIES, pairs, as_of=cutoff, tolerance=timedelta(0))
+    assert result.left_return == Decimal("0.5")
+    assert result.right_return == Decimal("0.25")
+    assert result.return_difference == Decimal("0.25")
+    assert result.latest_ratio == Decimal("0.6")
+    with pytest.raises(ValueError, match="matching"):
+        relative_series_metrics(
+            SERIES,
+            SERIES.model_copy(update={"unit": "other"}),
+            pairs,
+            as_of=cutoff,
+            tolerance=timedelta(0),
         )
     with pytest.raises(ValueError, match="unavailable"):
         correlate_aligned(
