@@ -27,6 +27,14 @@ class FundingComparison(FuturesContract):
     settlement_reference: str
 
 
+class FundingAnnualization(FuturesContract):
+    rate: ExactDecimal
+    interval: timedelta
+    year: timedelta
+    indicative_simple: ExactDecimal
+    reference: str
+
+
 def match_funding(
     observations: Iterable[FuturesObservation], *, as_of: datetime, effective_at: datetime
 ) -> FundingComparison:
@@ -95,3 +103,39 @@ def indicative_annualized_rate(rate: Decimal, *, interval: timedelta, year: time
     periods = year // timedelta(microseconds=1)
     duration = interval // timedelta(microseconds=1)
     return _decimal(_fraction(rate) * periods / duration)
+
+
+def annualize_funding_observations(
+    observations: tuple[FuturesObservation, ...],
+    *,
+    as_of: datetime,
+    intervals: tuple[timedelta, ...],
+    year: timedelta,
+) -> tuple[FundingAnnualization, ...]:
+    """Use a separately supplied settlement interval for each visible observation."""
+    cutoff = _STAMP.validate_python(as_of)
+    if not observations or len(observations) != len(intervals):
+        raise ValueError("each funding observation requires an explicit interval")
+    identity = observations[0].instrument
+    result = []
+    for row, interval in zip(observations, intervals, strict=True):
+        if (
+            row.instrument != identity
+            or not isinstance(row.data, FundingRate)
+            or row.committed_at is None
+            or row.committed_at > cutoff
+            or row.event_at is None
+        ):
+            raise ValueError("funding observation must be qualified and match the instrument")
+        result.append(
+            FundingAnnualization(
+                rate=row.data.rate,
+                interval=interval,
+                year=year,
+                indicative_simple=indicative_annualized_rate(
+                    row.data.rate, interval=interval, year=year
+                ),
+                reference=f"{row.resource}:{row.event_at.isoformat()}:{row.committed_at.isoformat()}",
+            )
+        )
+    return tuple(result)

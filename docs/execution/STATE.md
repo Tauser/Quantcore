@@ -16,8 +16,10 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Completar métricas restantes e validação de basis
-  Spot/Futures da F2.4, seguida de auditoria e gate integrado.
+- **Próxima ação** Completar métricas restantes de liquidações e relações
+  da F2.4, validar a cobertura e executar auditoria e gate integrado.
+- **Basis Spot/Futures** Smoke comparou 40 candles BTC em snapshot congelado
+  sem conflitos. Gate com 481 testes. [Evidência](../reviews/phase2.4-market-smoke.md)
 - **Smoke USD-M** 118 pares mark/index e duas liquidações BTC. Gate com
   480 testes. [Evidência e benchmark](../reviews/phase2.4-market-smoke.md)
 - **Recorte basis/ratios/liquidações** Gate com 478 testes. Seis médias

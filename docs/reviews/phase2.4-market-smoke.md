@@ -29,3 +29,21 @@ Gate `./.venv/Scripts/python.exe scripts/check.py` passou com 480 testes,
 Ruff, mypy, pip check e validação estática do harness. A revisão foi
 realizada pelo implementador. Faltam validação real de basis Spot/Futures,
 métricas complementares e o gate integrado da F2.4.
+
+## Amostra congelada Spot/Futures
+
+`scripts/smoke_basis_spot.py` conferiu 40 candles BTCUSDT de 1m em
+`[2026-12-03 04:00, 04:40)` UTC. A amostra Spot passou em
+`integrity_check`, sem conflitos nem revisões no arquivo congelado, e
+todos os candles tinham recibo pós-commit. O snapshot Futures também passou
+em integridade. O corte foi 2026-12-03 06:43:30.529100 UTC. O script
+comparou absoluto e bps com cálculo Decimal independente.
+
+| Banco em `.artifacts/audit-2.4/` | SHA-256 |
+| --- | --- |
+| `spot.sqlite` | `12528702f5efed45fb4ea16c96b4ea08fc959673ecb3a48e82b872a41ea7a8e5` |
+| `basis-futures.sqlite` | `22a5afbfae765399d40504265548eb045acbf63d08610e844de7f79947504c1c` |
+
+O gate subsequente passou com 481 testes. A correção geral da leitura
+histórica de conflitos e revisões Spot permanece pendente. Esta evidência
+qualifica apenas o snapshot sem conflitos, no corte observado.

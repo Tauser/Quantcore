@@ -6,7 +6,11 @@ from decimal import Decimal
 import pytest
 from test_derivatives_funding import START, row
 
-from quantcore.quantitative.derivatives_alignment import indicative_annualized_rate, match_funding
+from quantcore.quantitative.derivatives_alignment import (
+    annualize_funding_observations,
+    indicative_annualized_rate,
+    match_funding,
+)
 
 pytestmark = pytest.mark.synthetic
 
@@ -49,4 +53,22 @@ def test_annualization_requires_explicit_positive_intervals():
     with pytest.raises(ValueError):
         indicative_annualized_rate(
             Decimal("0.001"), interval=timedelta(0), year=timedelta(days=365)
+        )
+
+
+def test_variable_settlement_frequency_is_explicit_and_cutoff_qualified():
+    rows = (row("0.001", 1, 2), row("0.001", 3, 4))
+    result = annualize_funding_observations(
+        rows,
+        as_of=START + timedelta(seconds=4),
+        intervals=(timedelta(hours=8), timedelta(hours=4)),
+        year=timedelta(days=365),
+    )
+    assert [item.indicative_simple for item in result] == [Decimal("1.095"), Decimal("2.19")]
+    with pytest.raises(ValueError, match="qualified"):
+        annualize_funding_observations(
+            rows,
+            as_of=START + timedelta(seconds=3),
+            intervals=(timedelta(hours=8), timedelta(hours=4)),
+            year=timedelta(days=365),
         )
