@@ -9,15 +9,16 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 - **Gate da migração** `scripts/check.py` no venv do Windows, Python 3.14.4.
   Ruff lint e formato, mypy, 196 testes, pip check e validação estática de 19
   perfis e oito skills aprovados. [Auditoria](../reviews/manager-pack-migration.md)
-- **Branch atual** `codex/derivatives-quantitative-metrics`, a partir da F2.3
-  em `3608ce2`, confirmada no origin.
+- **Branch atual** `codex/quantitative-feature-engine`, a partir da F2.4
+  em `0c55d83`, confirmada no origin.
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Ao receber pedido de continuidade, avaliar a entrada da
-  F2.5 e suas dependências e gates. A F2.4 foi verificada na branch própria.
+- **Próxima ação** Continuar a F2.5 pelo acoplamento do executor ao registry
+  e às fontes PIT, validar famílias elegíveis e concluir o gate integrado F2.
+  [Checkpoint](../reviews/phase2.5-feature-engine.md)
 - **Catálogo de derivativos** Gate com 483 testes e smokes repetidos.
   [Auditoria](../reviews/phase2.4-registry.md)
 - **Replay quantitativo** Paridade de OI, funding e ratios demonstrada em
@@ -68,4 +69,5 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
 | 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
 | 02.4 | verified | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Limites de Spot e cobertura amostral registrados; integração com main pendente |
-| 02.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 02.5 | in_progress | `codex/quantitative-feature-engine` | [Checkpoint](../reviews/phase2.5-feature-engine.md) | Integração de famílias, fontes PIT e gate integrado F2 pendentes |
+| 03.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

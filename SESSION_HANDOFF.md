@@ -18,7 +18,10 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   [Validação](docs/reviews/phase2.3-orderflow.md)
 - F2.4 verificada na branch própria. Gate com 486 testes; evidências reais
   e sintéticas e restrições estão na [auditoria integrada](docs/reviews/phase2.4-integrated.md).
-  Próximo incremento elegível a avaliar: F2.5. Integração com main pendente.
+  Integração com main pendente.
+- F2.5 em andamento na branch `codex/quantitative-feature-engine`; consulte
+  o [checkpoint](docs/reviews/phase2.5-feature-engine.md) para realizações e
+  pendências. Não avançar à F3 antes do gate integrado.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
