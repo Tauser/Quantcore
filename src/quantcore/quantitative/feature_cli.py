@@ -6,7 +6,7 @@ import sqlite3
 from dataclasses import asdict
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.quantitative.contracts import MetricParameters, Sample, SeriesId
@@ -14,9 +14,15 @@ from quantcore.quantitative.feature_bundle import FeatureBundle, FeatureBundleEn
 from quantcore.quantitative.feature_bundle_store import SQLiteFeatureBundleStore
 from quantcore.quantitative.feature_engine import FeatureEngine, FeatureSnapshot
 from quantcore.quantitative.feature_normalization import NORMALIZATIONS
-from quantcore.quantitative.feature_registry import source_catalog
+from quantcore.quantitative.feature_registry import (
+    FEATURE_REGISTRY,
+    FeatureDefinition,
+    source_catalog,
+)
 from quantcore.quantitative.feature_store import MAX_PAGE_SIZE, SQLiteFeatureStore
 from quantcore.quantitative.metrics import REGISTRY
+
+_DEFINITION = TypeAdapter(FeatureDefinition)
 
 
 class SnapshotRequest(BaseModel):
@@ -96,6 +102,13 @@ def _run(args: argparse.Namespace) -> object:
     if args.command == "catalog":
         return source_catalog()
     if args.command == "definition":
+        if args.version is not None:
+            definition = FEATURE_REGISTRY.definitions.get((args.metric, args.version))
+            if definition is None:
+                raise ValueError("unknown feature version for the supplied ID")
+            return _DEFINITION.dump_python(definition, mode="json")
+        if "." in args.metric:
+            raise ValueError("qualified feature IDs require --version")
         spec = REGISTRY.get(args.metric) or NORMALIZATIONS.get(args.metric)
         if spec is None:
             raise ValueError(
@@ -154,8 +167,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("catalog", help="list feature IDs by source")
-    define = commands.add_parser("definition", help="describe a statistic or normalization")
-    define.add_argument("metric")
+    define = commands.add_parser("definition", help="describe a registered feature")
+    define.add_argument(
+        "metric", help="qualified feature ID or legacy statistic or normalization ID"
+    )
+    define.add_argument("--version", help="exact version required for a qualified feature ID")
     calculate = commands.add_parser(
         "snapshot", help="calculate a snapshot from explicit JSON input"
     )

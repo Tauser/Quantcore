@@ -89,10 +89,44 @@ def test_cli_catalog_and_definition() -> None:
     catalog = _output("catalog")
     assert "mean" in catalog["statistics"]
     assert "normalization_min_max" in catalog["normalizations"]
+    mean = _output("definition", "mean")
+    assert mean["id"] == "mean"
+    assert mean["formula"] == "sum(x)/n"
     definition = _output("definition", "normalization_min_max")
+    assert definition["id"] == "normalization_min_max"
     assert definition["version"] == "1"
     assert definition["unit_rule"] == "dimensionless"
     _error("definition", "unregistered", message="registered statistics or normalizations")
+
+
+@pytest.mark.parametrize(
+    ("identifier", "field", "expected"),
+    [
+        ("statistics.mean", "formula", "sum(x)/n"),
+        ("normalizations.normalization_min_max", "unit_rule", "dimensionless"),
+        ("indicators.parabolic_sar", "defaults", [["step", "0.02"], ["maximum", "0.2"]]),
+        ("orderflow.trade_flow", "inputs", ["trades"]),
+        ("derivatives.open_interest", "unit", "base and published quote"),
+    ],
+)
+def test_cli_definition_by_qualified_id_and_version(
+    identifier: str, field: str, expected: object
+) -> None:
+    definition = _output("definition", identifier, "--version", "1")
+    assert definition["id"] == identifier
+    assert definition["version"] == "1"
+    assert definition["source"] == identifier.split(".")[0]
+    assert definition[field] == expected
+
+
+def test_cli_definition_rejects_missing_or_unknown_exact_version() -> None:
+    _error("definition", "statistics.mean", message="qualified feature IDs require --version")
+    for identifier, version in (
+        ("statistics.mean", "01"),
+        ("statistics.missing", "1"),
+        ("mean", "1"),
+    ):
+        _error("definition", identifier, "--version", version, message="unknown feature version")
 
 
 def test_cli_calculate_store_retry_get_page_diagnostic_and_reproduce(tmp_path: Path) -> None:
