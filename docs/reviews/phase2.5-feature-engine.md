@@ -163,3 +163,64 @@ e incerteza estimada de 297,551 ms. Sob essas estimativas a janela condicional
   `454869258020edb55d45c86176090ed38ee506a8b992fa1a017b2891651d17af`.
 
 Gate completo com Python 3.14.4 via .venv/Scripts/python.exe scripts/check.py. Ruff, formato, mypy (73 arquivos), pytest (655 testes), pip check e validação dos 19 perfis e oito skills passaram.
+
+### Execução pelo catálogo versionado
+
+O executor de snapshots usa o DAG no lote e no replay incremental. Em teste
+instrumentado, a seleção de cinco saídas criou duas janelas, média e z-score.
+A repetição da mesma requisição reutilizou o snapshot. Uma revisão em janela
+constante preservou o erro de domínio das normalizações com escala zero.
+O lote de indicadores compartilha a seleção temporal das barras. SMA e EMA
+foram comparadas com duas janelas nativas independentes. OI e funding aceitam
+seleção por versão e validam a população do recibo antes do cálculo.
+
+O smoke offline `scripts/smoke_feature_engine.py` confirmou 108 valores de
+1m e 12 de 5m no arquivo BTCUSDT de SHA-256
+`22a5afbfae765399d40504265548eb045acbf63d08610e844de7f79947504c1c`.
+O comando `scripts/smoke_feature_bundle.py` reproduziu no mesmo recorte
+a SMA de 58.916,88 USDT e a identidade
+`d67b199db2a90c0a4e7431e4f0d0e49049b5d1dff96e572b52f6b9a849f967dc`.
+A comparação valida o cálculo sobre a cópia congelada. O bloqueio temporal
+do certificado USD-M continua aplicável.
+
+O bundle persistido de OI também reproduziu as 288 observações do recibo
+`a2c3101f181b326f4a8d6e42dff9402bb221f7fb68ea77fd412b509d3132e24f`
+com elegibilidade `research_only`.
+
+#### Custo dos snapshots
+
+O benchmark serial `scripts/benchmark_feature_engine_real.py` usou o mesmo
+snapshot de BTCUSDT em Windows 11 build 26300, Ryzen 9 7900X, 24 CPUs lógicas,
+Python 3.14.4. O especialista de performance mediu 1.000 chamadas por
+configuração e modo. Foram 16.000 chamadas com 8.000 acertos de cache,
+7,90625 s de CPU, 8,06728 s de tempo decorrido somado nos blocos e pico de
+51.658.752 bytes de memória residente do processo, incluindo preparação.
+O teste variou cadência, janela, histórico, seleção de features e cache.
+
+| Cadência / janela | Cache | p50 ms | p95 ms | p99 ms | Snapshots/s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1m / 40 | Desligado | 3,9796 | 4,6865 | 5,1280 | 269,26 |
+| 1m / 40 | Aquecido | 0,3445 | 0,3649 | 0,3822 | 2.987,64 |
+| 5m / 8 | Desligado | 0,5603 | 0,6287 | 0,7057 | 1.818,22 |
+| 5m / 8 | Aquecido | 0,0828 | 0,0973 | 0,1171 | 12.481,51 |
+
+Estas quatro linhas descrevem a seleção de soma, média e percentil normalizado
+no último endpoint de cada cadência. O tempo cobre o cálculo em memória para
+um instrumento e corte fixo. Persistem a medição multiativo e o gate integrado.
+
+#### Cobertura dos trades e validação da entrega
+
+O comando `scripts/smoke_orderflow.py --snapshot` foi executado para
+`.artifacts/audit-2.3/spot.sqlite` e `.artifacts/audit-2.3/usd-m-futures.sqlite`.
+Na janela de 2026-11-30 das 19:36:00 às 19:36:20 UTC, com corte às 19:37:37,
+o DAG processou 947 trades BTCUSDT e 352 ETHUSDT no Spot, e 1.146 BTCUSDT e
+1.083 ETHUSDT no USD-M. As três features compartilharam revisão e cobertura.
+Totais de compra, venda, nocional, VWAP, perfil e delta acumulado foram
+conferidos com os registros do recorte. A classificação é cobertura parcial
+observada. O smoke também releu 379 estados do book pelo caminho nativo da F2.3.
+
+O gate de código `.venv/Scripts/python.exe scripts/check.py` passou no Python
+3.14.4, com 672 testes, Ruff, formato, mypy em 74 arquivos, pip check e
+validação estática dos 19 perfis e oito skills. O gerente revisou as alterações
+e repetiu os smokes offline. A integração do book ao DAG, o benchmark
+multiativo e a qualificação temporal e de origem seguem em aberto.

@@ -1,6 +1,6 @@
 # Estado da execução — QUANT CORE
 
-Atualizado em 2026-12-03 (America/Sao_Paulo).
+Atualizado em 2026-12-04 (America/Sao_Paulo).
 
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
@@ -16,7 +16,10 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Continuar a F2.5 pela integração das famílias e do DAG. Para
+- **Próxima ação** Continuar a F2.5 pelas features de book e pelo alinhamento de
+  book/trades no DAG, com testes de geração, cadência e corte. Já usam o grafo
+  estatísticas unárias, normalizações, indicadores, três features de trades e
+  OI/funding com recibo. O benchmark de snapshots cobre um instrumento. Para
   o gate PIT, qualificar erro absoluto, deriva e identidade de origem. O recibo
   v2 registra os marcos sob barreira e o replay de bundles OI/funding usa o
   recibo referenciado. Smoke BTCUSDT com 288 observações e janela UTC vazia.

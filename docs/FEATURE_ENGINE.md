@@ -3,7 +3,8 @@
 O motor da F2.5 está em construção. O catálogo pode ser inspecionado com
 `python -m quantcore.quantitative.feature_cli catalog`, e a definição de uma
 estatística ou normalização com `python -m quantcore.quantitative.feature_cli
-definition mean`. O cálculo de `snapshot`, armazenamento seletivo, `get`,
+definition mean`. Para qualquer uma das cinco famílias, use o ID qualificado
+e a versão exata, como em `definition indicators.sma --version 1`. O cálculo de `snapshot`, armazenamento seletivo, `get`,
 `page`, `diagnostic` e `reproduce` usam a mesma CLI; consulte `--help`.
 
 `FeatureEngine.snapshot` aceita uma série, uma cadência e métricas unárias
@@ -27,11 +28,19 @@ operam somente na janela passada, incluindo o ponto atual, e retornam erro de
 domínio quando a escala necessária é zero.
 
 O catálogo mantém os metadados disponíveis das cinco famílias, identificados
-por origem e versão. Metadados não declarados permanecem ausentes. Ainda não há
-execução integrada de todos os fluxos e derivativos nem de um DAG interfamílias;
-acompanhe o [checkpoint](reviews/phase2.5-feature-engine.md).
-O executor de estatísticas e normalizações confere a existência da versão no
-catálogo antes de calcular; essa verificação não executa o grafo de dependências.
+por origem e versão. O DAG de estatísticas e normalizações calcula uma vez
+cada nó selecionado ou necessário. Z-score normalizado usa a estatística
+z-score. As outras normalizações reutilizam da média a qualidade, a janela
+e as referências, aplicando sua fórmula aos valores da mesma janela.
+`evaluate_indicators_as_of` aceita um mapeamento ordenado de pares
+(ID qualificado, versão) para parâmetros e resolve as revisões das barras
+uma vez por chamada. `WitnessedDerivative.calculate` admite a chave
+versionada de OI ou funding e verifica a população do recibo.
+`evaluate_trade_features_as_of` calcula fluxo de trades, delta de volume
+cumulativo e perfil de volume a partir de uma seleção compartilhada. Os
+resultados preservam a revisão, a cobertura observada e os conflitos no corte.
+As dependências desconhecidas de outros métodos continuam explícitas no
+[catálogo e checkpoint](reviews/phase2.5-feature-engine.md).
 
 `read_futures_close_series` consulta todas as variantes duráveis de candles
 USD-M finais para instrumento, intervalo e corte. Ele preserva as evidências

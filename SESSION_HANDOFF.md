@@ -1,6 +1,6 @@
 # QUANT CORE — handoff
 
-Atualizado em 2026-12-03 (America/Sao_Paulo).
+Atualizado em 2026-12-04 (America/Sao_Paulo).
 
 - Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
   sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
@@ -29,6 +29,9 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   público reproduziu o bundle de OI a partir do recibo v2 persistido. A
   incerteza excedeu a duração entre os marcos sob barreira. Qualificação UTC
   e identidade da origem continuam pendentes para uso PIT confirmatório.
+- O catálogo executa estatísticas, normalizações, indicadores, trades e
+  OI/funding pelos adaptadores documentados. A próxima integração é o book
+  com o alinhamento temporal de trades. [Motor de features](docs/FEATURE_ENGINE.md)
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
