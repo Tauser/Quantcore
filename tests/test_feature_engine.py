@@ -249,3 +249,46 @@ def test_incremental_reclaims_older_events_and_rejects_backward_windows():
         engine.advance(
             (), as_of=rows[-1].available_at, window_end=rows[-2].end_at, complete_revision_set=True
         )
+
+
+def test_snapshot_evaluates_shared_rolling_dependencies_once(monkeypatch):
+    from quantcore.quantitative import feature_engine
+
+    calls = []
+    rolling = feature_engine.RollingWindow
+
+    def counted(metric, series, parameters):
+        calls.append(metric)
+        return rolling(metric, series, parameters)
+
+    monkeypatch.setattr(feature_engine, "RollingWindow", counted)
+    selected = (
+        "normalization_min_max",
+        "normalization_zscore",
+        "mean",
+        "normalization_relative",
+        "zscore",
+    )
+    request = dict(
+        series=SERIES,
+        samples=[sample(1, "2"), sample(2, "4")],
+        window_end=T + timedelta(seconds=2),
+        as_of=T + timedelta(seconds=2),
+        parameters=PARAMS,
+        metrics=selected,
+        complete_revision_set=True,
+    )
+    engine = FeatureEngine()
+    result = engine.snapshot(**request)
+    assert calls == ["mean", "zscore"]
+    assert tuple(feature.metric_id for feature in result.features) == selected
+    assert tuple(feature.value for feature in result.features) == (1, 1, 3, 1, 1)
+    assert engine.snapshot(**request) == result and calls == ["mean", "zscore"]
+    flat = engine.snapshot(**(request | {"samples": [sample(1, "2"), sample(2, "2")]}))
+    assert [feature.quality for feature in flat.features] == [
+        "domain",
+        "domain",
+        "valid",
+        "valid",
+        "domain",
+    ]

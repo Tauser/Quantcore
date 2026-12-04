@@ -10,6 +10,7 @@ from quantcore.domain.futures import PerpetualInstrument
 from quantcore.domain.microstructure import MicroInstrument
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.quantitative.contracts import SeriesId
+from quantcore.quantitative.feature_registry import FEATURE_REGISTRY, FeatureDefinition, FeatureKey
 from quantcore.quantitative.indicator_types import IndicatorBar, Parameter
 from quantcore.quantitative.indicators import REGISTRY, IndicatorResult, IndicatorWindow
 
@@ -35,6 +36,38 @@ def evaluate_indicator_as_of(
     base_unit: str | None = None,
     instrument: PerpetualInstrument | MicroInstrument | None = None,
 ) -> IndicatorResult:
+    """Evaluate one native indicator with the same selection and cutoff rules as a batch."""
+    key = (f"indicators.{indicator}", REGISTRY[indicator].version)
+    (result,) = evaluate_indicators_as_of(
+        {key: parameters},
+        series,
+        step,
+        bars,
+        window_start=window_start,
+        window_end=window_end,
+        as_of=as_of,
+        complete_revision_set=complete_revision_set,
+        max_bars=max_bars,
+        base_unit=base_unit,
+        instrument=instrument,
+    )
+    return result
+
+
+def evaluate_indicators_as_of(
+    selected: Mapping[FeatureKey, Mapping[str, Parameter] | None],
+    series: SeriesId,
+    step: timedelta,
+    bars: Iterable[IndicatorBar],
+    *,
+    window_start: datetime,
+    window_end: datetime,
+    as_of: datetime,
+    complete_revision_set: bool,
+    max_bars: int = 4096,
+    base_unit: str | None = None,
+    instrument: PerpetualInstrument | MicroInstrument | None = None,
+) -> tuple[IndicatorResult, ...]:
     """Evaluate qualified closed bars for one series in the requested segment.
 
     The caller supplies bars from the stated series and attests that all variants
@@ -52,15 +85,25 @@ def evaluate_indicator_as_of(
         or base_unit != instrument.base_asset
     ):
         raise ValueError("base unit requires matching instrument metadata")
-    component_parameters = dict(parameters) if parameters is not None else None
-    window = IndicatorWindow(
-        indicator,
-        series,
-        step,
-        parameters=component_parameters,
-        max_bars=max_bars,
-        base_unit=base_unit,
-    )
+    windows: dict[FeatureKey, IndicatorWindow] = {}
+    overrides = {key: dict(values or {}) for key, values in selected.items()}
+    if not overrides:
+        raise ValueError("select at least one indicator")
+    for definition in FEATURE_REGISTRY.order(overrides):
+        if definition.source != "indicators" or definition.dependencies != ():
+            raise ValueError("select native indicator definitions")
+        key = definition.id, definition.version
+        name = definition.id.removeprefix("indicators.")
+        if definition.version != REGISTRY[name].version:
+            raise ValueError("selected indicator version differs from the native implementation")
+        windows[key] = IndicatorWindow(
+            name,
+            series,
+            step,
+            parameters=overrides[key],
+            max_bars=max_bars,
+            base_unit=base_unit,
+        )
     start, end, cutoff = (
         _TIMESTAMP.validate_python(stamp) for stamp in (window_start, window_end, as_of)
     )
@@ -92,23 +135,33 @@ def evaluate_indicator_as_of(
         if bar is not first and _ohlcv(bar) != _ohlcv(first):
             conflict = True
 
-    if conflict or end not in resolved:
-        spec = REGISTRY[indicator]
-        effective = {**spec.defaults, **(component_parameters or {})}
-        return IndicatorResult(
-            indicator_id=indicator,
-            version=spec.version,
-            series=series,
-            parameters=tuple(sorted((name, str(value)) for name, value in effective.items())),
-            window_start=start,
-            window_end=end,
-            as_of=cutoff,
-            available_at=None,
-            quality="conflict" if conflict else "unavailable",
-            values=(),
-            references=tuple(dict.fromkeys(bar.reference for bar in suffix)) if conflict else (),
-        )
+    def compute(
+        definition: FeatureDefinition, _upstream: tuple[IndicatorResult, ...]
+    ) -> IndicatorResult:
+        key = definition.id, definition.version
+        indicator = definition.id.removeprefix("indicators.")
+        window = windows[key]
+        if conflict or end not in resolved:
+            spec = REGISTRY[indicator]
+            effective = {**spec.defaults, **overrides[key]}
+            return IndicatorResult(
+                indicator_id=indicator,
+                version=spec.version,
+                series=series,
+                parameters=tuple(sorted((name, str(value)) for name, value in effective.items())),
+                window_start=start,
+                window_end=end,
+                as_of=cutoff,
+                available_at=None,
+                quality="conflict" if conflict else "unavailable",
+                values=(),
+                references=tuple(dict.fromkeys(bar.reference for bar in suffix))
+                if conflict
+                else (),
+            )
 
-    for bar in resolved.values():
-        result = window.advance(bar, as_of=cutoff)
-    return result
+        for bar in resolved.values():
+            result = window.advance(bar, as_of=cutoff)
+        return result
+
+    return FEATURE_REGISTRY.evaluate(tuple(overrides), compute)

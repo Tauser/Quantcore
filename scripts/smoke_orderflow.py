@@ -14,11 +14,16 @@ from audit_microstructure import observations_at
 from quantcore.domain.microstructure import Market, Trade
 from quantcore.market_data.book_evidence import replay_book_depth
 from quantcore.market_data.micro_sqlite import SQLiteMicroStore
+from quantcore.quantitative.feature_trades import (
+    CVDParameters,
+    VolumeProfileParameters,
+    evaluate_trade_features_as_of,
+)
 from quantcore.quantitative.orderflow_book import analyze_book, estimate_execution
 from quantcore.quantitative.orderflow_book_changes import compare_book
-from quantcore.quantitative.orderflow_cvd import cumulative_volume_delta
-from quantcore.quantitative.orderflow_profile import volume_profile
-from quantcore.quantitative.orderflow_trades import select_trades, trade_flow
+from quantcore.quantitative.orderflow_cvd import CumulativeVolumeDelta
+from quantcore.quantitative.orderflow_profile import VolumeProfileResult
+from quantcore.quantitative.orderflow_trades import TradeFlowResult
 
 _QUALIFIED: dict[str, Market] = {
     "a744b708f97fb3d0e5ac00fb74b7b7062094afd3c01397240b7edcb4e2d50b71": "spot",
@@ -85,7 +90,19 @@ def smoke(path: Path) -> dict[str, object]:
             rows = tuple(observations_at(store, market, symbol, _CUTOFF, "trade"))
             if not rows:
                 raise ValueError("empty audited trade series")
-            result = trade_flow(
+            # The frozen prices fit this exact grid, aggregated into 1 USDT bins.
+            result, cvd, profile_result = evaluate_trade_features_as_of(
+                {
+                    ("orderflow.trade_flow", "1"): None,
+                    ("orderflow.cumulative_volume_delta", "1"): CVDParameters(
+                        reset_every=timedelta(seconds=5)
+                    ),
+                    ("orderflow.volume_profile", "1"): VolumeProfileParameters(
+                        tick_size=Decimal("0.00000001"),
+                        ticks_per_bin=100_000_000,
+                        value_area_fraction=Decimal("0.70"),
+                    ),
+                },
                 rows,
                 instrument=rows[0].instrument,
                 feed="trade",
@@ -93,20 +110,17 @@ def smoke(path: Path) -> dict[str, object]:
                 end=_END,
                 as_of=_CUTOFF,
             )
-            selection = select_trades(
-                rows,
-                instrument=rows[0].instrument,
-                feed="trade",
-                start=_START,
-                end=_END,
-                as_of=_CUTOFF,
-            )
-            cadence = timedelta(seconds=5)
-            cvd = cumulative_volume_delta(selection, reset_every=cadence)
-            # A common exact grid for these frozen prices; aggregate into 1 USDT bins.
-            profile_result = volume_profile(
-                selection, tick_size=Decimal("0.00000001"), ticks_per_bin=100_000_000
-            )
+            if (
+                not isinstance(result, TradeFlowResult)
+                or not isinstance(cvd, CumulativeVolumeDelta)
+                or not isinstance(profile_result, VolumeProfileResult)
+            ):
+                raise ValueError("feature results differ from the selected types or order")
+            if not (
+                result.revision == cvd.revision == profile_result.revision
+                and result.coverage == cvd.coverage == profile_result.coverage
+            ):
+                raise ValueError("trade feature results do not share selection evidence")
             metrics = result.metrics
             profile = profile_result.profile
             if metrics is None or profile is None:

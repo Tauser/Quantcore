@@ -186,3 +186,28 @@ def test_base_unit_requires_matching_instrument() -> None:
     assert evaluate_indicator_as_of(**args, base_unit="BTC").values[0].unit == "BTC"
     with pytest.raises(ValueError, match="matching instrument"):
         evaluate_indicator_as_of(**args, base_unit="WRONG")
+
+
+def test_versioned_indicator_batch_shares_one_input_and_matches_native_windows():
+    from quantcore.quantitative.feature_indicators import evaluate_indicators_as_of
+
+    bars = tuple(_bar(index, close) for index, close in enumerate((11, 20, 14, 18)))
+    cutoff = bars[-1].end_at
+    keys = (("indicators.sma", "1"), ("indicators.ema", "1"))
+    request = dict(window_start=_START, window_end=cutoff, as_of=cutoff, complete_revision_set=True)
+    results = evaluate_indicators_as_of(
+        {key: {"period": 2} for key in keys}, _SERIES, _STEP, iter(bars), **request
+    )
+    for result, name in zip(results, ("sma", "ema"), strict=True):
+        window = IndicatorWindow(name, _SERIES, _STEP, parameters={"period": 2})
+        for bar in bars:
+            expected = window.advance(bar, as_of=cutoff)
+        assert result == expected and result.quality == "valid"
+    for key, message in (
+        (("statistics.mean", "1"), "native indicator"),
+        (("indicators.sma", "2"), "unknown feature version"),
+    ):
+        stream = iter(bars)
+        with pytest.raises(ValueError, match=message):
+            evaluate_indicators_as_of({key: None}, _SERIES, _STEP, stream, **request)
+        assert next(stream) == bars[0]

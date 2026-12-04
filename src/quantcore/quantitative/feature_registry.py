@@ -159,6 +159,11 @@ def _metric_definition(
         family=spec.family,
         formula=spec.formula,
         parameters=spec.parameters,
+        dependencies=(
+            (("statistics.zscore" if name == "normalization_zscore" else "statistics.mean", "1"),)
+            if source == "normalizations"
+            else ()
+        ),
         output_type="decimal",
         quality=spec.quality,
         source=source,
@@ -180,6 +185,7 @@ FEATURE_REGISTRY = FeatureRegistry(
                 formula=spec.formula,
                 parameters=tuple(spec.defaults),
                 source="indicators",
+                dependencies=(),
                 defaults=tuple(spec.defaults.items()),
                 outputs=tuple(spec.outputs.items()),
             )
@@ -191,6 +197,7 @@ FEATURE_REGISTRY = FeatureRegistry(
                 version=spec.version,
                 family="orderflow",
                 source="orderflow",
+                dependencies=() if spec.source == "trades" else None,
                 inputs=(spec.source,),
                 measures=spec.measures,
             )
@@ -204,6 +211,7 @@ FEATURE_REGISTRY = FeatureRegistry(
                 formula=spec.formula,
                 unit=spec.units,
                 source="derivatives",
+                dependencies=() if name in ("open_interest", "funding") else None,
                 coverage=spec.coverage,
                 implementation=spec.implementation,
             )

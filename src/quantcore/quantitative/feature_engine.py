@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.quantitative.contracts import MetricParameters, MetricResult, Sample, SeriesId
 from quantcore.quantitative.feature_normalization import NORMALIZATIONS, calculate_normalization
-from quantcore.quantitative.feature_registry import FEATURE_REGISTRY
+from quantcore.quantitative.feature_registry import FEATURE_REGISTRY, FeatureDefinition, FeatureKey
 from quantcore.quantitative.metrics import MetricSpec, get_metric
 from quantcore.quantitative.rolling import RollingWindow
 
@@ -48,13 +48,9 @@ def _hash(value: object) -> str:
     ).hexdigest()
 
 
-def _spec(metric: str) -> MetricSpec:
-    normalization = metric in NORMALIZATIONS
-    spec = NORMALIZATIONS[metric] if normalization else get_metric(metric)
-    namespace = "normalizations" if normalization else "statistics"
-    if (f"{namespace}.{spec.id}", spec.version) not in FEATURE_REGISTRY.definitions:
-        raise ValueError("feature version is absent from the catalog")
-    return spec
+def _feature_key(spec: MetricSpec) -> FeatureKey:
+    source = "normalizations" if spec.id in NORMALIZATIONS else "statistics"
+    return f"{source}.{spec.id}", spec.version
 
 
 def _missing_end(
@@ -126,7 +122,10 @@ class FeatureEngine:
             raise ValueError("feature selection must be nonempty and unique")
         if end > cutoff:
             raise ValueError("window end exceeds cutoff")
-        specs = tuple(_spec(metric) for metric in metrics)
+        specs = tuple(
+            NORMALIZATIONS[metric] if metric in NORMALIZATIONS else get_metric(metric)
+            for metric in metrics
+        )
         if parameters.percentile is not None and not any(
             spec.requires_percentile for spec in specs
         ):
@@ -185,42 +184,25 @@ class FeatureEngine:
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
-        outputs = []
         window_samples = tuple(sample for sample in resolved if sample.end_at > start)
         if any((end - sample.end_at) % parameters.step for sample in resolved):
             raise ValueError("samples must follow the configured interval")
-        for spec in specs:
-            metric = spec.id
-            is_normalization = metric in NORMALIZATIONS
+
+        def compute(
+            definition: FeatureDefinition, upstream: tuple[MetricResult, ...]
+        ) -> MetricResult:
+            metric = definition.id.split(".", 1)[1]
+            normalization = definition.source == "normalizations"
+            spec = NORMALIZATIONS[metric] if normalization else get_metric(metric)
+            if spec.version != definition.version:
+                raise ValueError("selected metric version differs from the native implementation")
             if parameters.min_samples < spec.min_samples:
                 raise ValueError("minimum sample count is below the formula requirement")
-            effective_parameters = parameters
-            if not spec.requires_percentile and parameters.percentile is not None:
-                effective_parameters = parameters.model_copy(update={"percentile": None})
-            rolling = RollingWindow(
-                "mean" if is_normalization else metric, (series,), effective_parameters
-            )
-            if not window_samples or window_samples[-1].end_at != end:
-                outputs.append(
-                    _missing_end(
-                        spec,
-                        series,
-                        effective_parameters,
-                        window_samples,
-                        start=start,
-                        end=end,
-                        cutoff=cutoff,
-                    )
-                )
-                continue
-            result = None
-            for sample in resolved:
-                result = rolling.advance(sample, as_of=cutoff)
-            assert result is not None
-            if is_normalization:
-                value = None
-                quality = result.quality
-                if quality == "valid":
+            if normalization:
+                (base,) = upstream
+                value = base.value
+                quality = base.quality
+                if quality == "valid" and metric != "normalization_zscore":
                     try:
                         value = calculate_normalization(
                             metric,
@@ -231,21 +213,40 @@ class FeatureEngine:
                             ),
                         )
                     except ValueError:
-                        quality = "domain"
-                result = MetricResult.model_validate(
+                        quality, value = "domain", None
+                return MetricResult.model_validate(
                     {
-                        **result.model_dump(),
+                        **base.model_dump(),
                         "metric_id": metric,
                         "metric_version": spec.version,
                         "unit": "1",
                         "value": value,
                         "quality": quality,
-                        "available_at": result.available_at if value is not None else None,
+                        "available_at": base.available_at if value is not None else None,
                     }
                 )
-            outputs.append(result)
+            effective_parameters = parameters
+            if not spec.requires_percentile and parameters.percentile is not None:
+                effective_parameters = parameters.model_copy(update={"percentile": None})
+            rolling = RollingWindow(metric, (series,), effective_parameters)
+            if not window_samples or window_samples[-1].end_at != end:
+                return _missing_end(
+                    spec,
+                    series,
+                    effective_parameters,
+                    window_samples,
+                    start=start,
+                    end=end,
+                    cutoff=cutoff,
+                )
+            for sample in resolved:
+                result = rolling.advance(sample, as_of=cutoff)
+            return result
+
+        selected = tuple(_feature_key(spec) for spec in specs)
+        outputs = FEATURE_REGISTRY.evaluate(selected, compute)
         snapshot = FeatureSnapshot(
-            identity=key, series=series, as_of=cutoff, window_end=end, features=tuple(outputs)
+            identity=key, series=series, as_of=cutoff, window_end=end, features=outputs
         )
         if self._capacity:
             self._cache[key] = snapshot

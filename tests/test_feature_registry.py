@@ -68,7 +68,19 @@ def test_source_specific_metadata_is_preserved_without_filling_gaps() -> None:
         assert definition.implementation == derivative.implementation
 
     for definition in FEATURE_REGISTRY.definitions.values():
-        assert definition.dependencies is None
+        if definition.source in ("statistics", "indicators"):
+            assert definition.dependencies == ()
+        elif definition.source == "normalizations":
+            parent = "statistics.zscore" if definition.id.endswith("_zscore") else "statistics.mean"
+            assert definition.dependencies == ((parent, "1"),)
+        elif (
+            definition.source == "orderflow"
+            and definition.inputs == ("trades",)
+            or definition.id in ("derivatives.open_interest", "derivatives.funding")
+        ):
+            assert definition.dependencies == ()
+        else:
+            assert definition.dependencies is None
         assert definition.timeframes is None
         assert definition.frequency is None
         assert definition.causal_policy is None

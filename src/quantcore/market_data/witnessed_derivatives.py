@@ -15,9 +15,31 @@ from quantcore.quantitative.derivatives_funding import FundingMetrics, funding_m
 from quantcore.quantitative.derivatives_oi import OpenInterestMetrics, open_interest_metrics
 from quantcore.quantitative.feature_bundle import DerivativeReceiptReference, FeatureBundleEntry
 from quantcore.quantitative.feature_derivative_result import DerivativeFeatureResult
+from quantcore.quantitative.feature_registry import FEATURE_REGISTRY, FeatureDefinition, FeatureKey
 
 
-def _calculate(witness: FuturesSeriesWitness, percentile: Decimal) -> DerivativeFeatureResult:
+def _calculate(
+    witness: FuturesSeriesWitness, percentile: Decimal, selected: FeatureKey | None = None
+) -> DerivativeFeatureResult:
+    population = witness.series.partition(":")[0]
+    if population not in ("open_interest", "funding"):
+        raise ValueError("unsupported witnessed derivatives population")
+    key = selected if selected is not None else (f"derivatives.{population}", "1")
+
+    def compute(
+        definition: FeatureDefinition, _upstream: tuple[DerivativeFeatureResult, ...]
+    ) -> DerivativeFeatureResult:
+        if definition.version != "1" or definition.id != f"derivatives.{population}":
+            raise ValueError("selected derivative does not match the witness population")
+        return _from_rows(witness, percentile, population)
+
+    (result,) = FEATURE_REGISTRY.evaluate((key,), compute)
+    return result
+
+
+def _from_rows(
+    witness: FuturesSeriesWitness, percentile: Decimal, population: str
+) -> DerivativeFeatureResult:
     rows = witness.observations_at(witness.observed_at)
     if not rows:
         raise ValueError("witness contains no observed derivatives")
@@ -31,7 +53,7 @@ def _calculate(witness: FuturesSeriesWitness, percentile: Decimal) -> Derivative
         raise ValueError("witness contains temporally ineligible observations")
     instrument = witness.instrument
     native: OpenInterestMetrics | FundingMetrics
-    if witness.series.startswith("open_interest:"):
+    if population == "open_interest":
         if any(
             not isinstance(row.data, OpenInterest)
             or row.transport != "rest"
@@ -41,7 +63,7 @@ def _calculate(witness: FuturesSeriesWitness, percentile: Decimal) -> Derivative
             raise ValueError("unexpected open interest source")
         native = open_interest_metrics(rows, as_of=witness.observed_at, percentile=percentile)
         unit = instrument.base_asset
-    elif witness.series.startswith("funding:"):
+    else:
         if any(
             not isinstance(row.data, FundingRate)
             or (
@@ -67,8 +89,6 @@ def _calculate(witness: FuturesSeriesWitness, percentile: Decimal) -> Derivative
             raise ValueError("unexpected funding source")
         native = funding_metrics(rows, as_of=witness.observed_at, percentile=percentile)
         unit = "1"
-    else:
-        raise ValueError("unsupported witnessed derivatives population")
     series = SeriesId(
         venue=instrument.venue,
         market=instrument.market,
@@ -92,8 +112,14 @@ class WitnessedDerivative(BaseModel):
     feature: DerivativeFeatureResult
 
     @classmethod
-    def calculate(cls, witness: FuturesSeriesWitness, *, percentile: Decimal) -> Self:
-        return cls(witness=witness, feature=_calculate(witness, percentile))
+    def calculate(
+        cls,
+        witness: FuturesSeriesWitness,
+        *,
+        percentile: Decimal,
+        selected: FeatureKey | None = None,
+    ) -> Self:
+        return cls(witness=witness, feature=_calculate(witness, percentile, selected))
 
     def bundle_entry(self) -> FeatureBundleEntry:
         checked = type(self).model_validate(self.model_dump())

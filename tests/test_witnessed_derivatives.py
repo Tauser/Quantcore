@@ -20,6 +20,20 @@ def test_witnessed_result_reproduces_and_rejects_tampering(tmp_path):
     source.write_futures((_oi("2"),), release=lambda: _START)
     witness = _observe(source, _clock())
     result = WitnessedDerivative.calculate(witness, percentile=Decimal(50))
+    assert (
+        WitnessedDerivative.calculate(
+            witness, percentile=Decimal(50), selected=("derivatives.open_interest", "1")
+        )
+        == result
+    )
+    with pytest.raises(ValueError, match="unknown feature version"):
+        WitnessedDerivative.calculate(
+            witness, percentile=Decimal(50), selected=("derivatives.open_interest", "2")
+        )
+    with pytest.raises(ValueError, match="does not match"):
+        WitnessedDerivative.calculate(
+            witness, percentile=Decimal(50), selected=("derivatives.funding", "1")
+        )
     assert result.eligibility == "research_only"
     assert result.feature.result.base_quantity == 2
     assert result.feature.available_at == witness.observed_at
