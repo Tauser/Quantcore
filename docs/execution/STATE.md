@@ -16,13 +16,11 @@ Atualizado em 2026-12-04 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Continuar a F2.5 pelas features de book e pelo alinhamento de
-  book/trades no DAG, com testes de geração, cadência e corte. Já usam o grafo
-  estatísticas unárias, normalizações, indicadores, três features de trades e
-  OI/funding com recibo. O benchmark de snapshots cobre um instrumento. Para
-  o gate PIT, qualificar erro absoluto, deriva e identidade de origem. O recibo
-  v2 registra os marcos sob barreira e o replay de bundles OI/funding usa o
-  recibo referenciado. Smoke BTCUSDT com 288 observações e janela UTC vazia.
+- **Próxima ação** Integrar long/short e liquidações observadas ao executor
+  versionado da F2.5, preservando população, cobertura e limites do recibo.
+  A integração do book e trades conferiu 374 pares adjacentes em Spot e USD-M.
+  O benchmark multiativo conferiu isolamento entre BTC e ETH em dois cortes.
+  O uso confirmatório USD-M segue condicionado à qualificação do relógio e da origem.
   [Checkpoint](../reviews/phase2.5-feature-engine.md)
 - **Bloqueio PIT USD-M** Auditoria reproduziu publicação de certificado após
   o timestamp que ele registra. Não usar replays históricos desse certificado

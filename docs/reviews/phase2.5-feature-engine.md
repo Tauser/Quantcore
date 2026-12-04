@@ -224,3 +224,56 @@ O gate de código `.venv/Scripts/python.exe scripts/check.py` passou no Python
 validação estática dos 19 perfis e oito skills. O gerente revisou as alterações
 e repetiu os smokes offline. A integração do book ao DAG, o benchmark
 multiativo e a qualificação temporal e de origem seguem em aberto.
+
+### Integração do book e alinhamento com negócios observados
+
+O DAG calcula uma vez cada nó requerido pela seleção. A análise da visão mais
+recente alimenta a comparação do book. Esta e o fluxo de trades alimentam a
+comparação descritiva no mesmo corte. Os testes, escritos separadamente da
+implementação, verificam paridade com funções nativas, reuso no mesmo corte,
+revisão tardia, intervalo semiaberto, geração, predecessor, recibos, idade
+máxima, versões e a diferença entre entrada ausente e população observada vazia.
+
+O smoke `scripts/smoke_orderflow.py --snapshot` foi repetido nos arquivos
+`spot.sqlite` e `usd-m-futures.sqlite` da auditoria 2.3. Foram reconstituídos
+379 estados, com 374 pares adjacentes. Em cada par o delta foi conferido
+com a soma assinada das quantidades individuais visíveis entre as recepções,
+usando o maior dos dois horários de disponibilidade como corte.
+
+| Mercado | Instrumento | Estados | Pares adjacentes | Pares com trades visíveis |
+| --- | --- | ---: | ---: | ---: |
+| Spot | BTCUSDT | 49 | 48 | 16 |
+| Spot | ETHUSDT | 109 | 108 | 4 |
+| USD-M | BTCUSDT | 71 | 69 | 8 |
+| USD-M | ETHUSDT | 150 | 149 | 6 |
+
+Nos 340 pares restantes o delta observado ficou ausente. A cobertura do feed é
+parcial. Os quatro testes de varredura hipotética verificaram preço e quantidade
+do melhor nível de venda, sem execução financeira.
+
+#### Benchmark de isolamento entre instrumentos e revisões
+
+`scripts/benchmark_feature_multiasset.py` verificou o hash do snapshot USD-M
+`34a7eab3573b1d46417575a1dd81728f4b14895231f91c4d999a4fb52577228b`.
+Soma e média de dois fechamentos de 1m foram recalculadas para BTCUSDT e
+ETHUSDT nos cortes registrados 06:39:00.374761 e 06:39:06.232207 UTC em
+2026-12-03. O segundo corte revelou conflito no candle de BTCUSDT. Os dois
+resultados ficaram indisponíveis para BTC, enquanto ETH permaneceu válido.
+São quatro identidades de snapshot distintas. O replay descreve o conteúdo
+da cópia congelada e permanece sujeito ao achado temporal do certificado USD-M.
+
+Windows 11 build 26300, Python 3.14.4, Ryzen 9 7900X. Série de quatro
+requisições alternadas, repetida 500 vezes por capacidade após aquecimento.
+A latência cobre o cálculo em memória. O throughput inclui a comparação de
+cada resultado com a referência. Pico residente de 60.719.104 bytes para o
+processo completo.
+
+| Capacidade | Acertos / chamadas | p50 / p95 / p99 (ms) | Snapshots conferidos/s | CPU (s) |
+| ---: | ---: | --- | ---: | ---: |
+| 0 | 0 / 2.000 | 0,1005 / 0,1274 / 0,1804 | 9.126 | 0,21875 |
+| 2 | 0 / 2.000 | 0,1012 / 0,1162 / 0,1624 | 9.232 | 0,21875 |
+| 4 | 2.000 / 2.000 | 0,0221 / 0,0304 / 0,0409 | 37.344 | 0,046875 |
+
+O gate completo via `.venv/Scripts/python.exe scripts/check.py` passou com
+683 testes, Ruff, formato, mypy em 75 arquivos, pip check e validação estática
+dos 19 perfis e oito skills. O aceite integrado da F2 segue em aberto.

@@ -72,3 +72,18 @@ padrão mantém o formato v1. Os ticks monotônicos só são comparáveis na cap
 `WitnessedDerivative.reproduce_entry(entry, receipt_store)` para recuperar o
 recibo e conferir o cálculo. A validação estrutural isolada de um bundle aceita
 referências sem consultar o banco de recibos.
+
+### Book e trades no mesmo corte
+
+`evaluate_book_features_as_of` recebe chaves (ID, versão) e uma visão do book
+reconstruída por `replay_book_depth`. A análise de profundidade usa a visão
+mais recente. A variação do book exige seu predecessor imediato na mesma
+geração e faixa de preços. As duas visões precisam estar sincronizadas,
+dentro da idade máxima e com recibos disponíveis no corte.
+
+Para `orderflow.compare_observed_flow`, forneça também as observações
+de trades e o feed. O executor considera o tempo de execução dos trades no
+intervalo entre as duas recepções de book, incluindo a primeira e excluindo
+a última. O resultado conserva o desequilíbrio de fluxo do book (OFI),
+o delta dos negócios, a revisão e a cobertura. Uma população observada
+vazia produz delta ausente. A comparação é descritiva.

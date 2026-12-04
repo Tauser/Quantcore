@@ -30,8 +30,8 @@ Atualizado em 2026-12-04 (America/Sao_Paulo).
   incerteza excedeu a duração entre os marcos sob barreira. Qualificação UTC
   e identidade da origem continuam pendentes para uso PIT confirmatório.
 - O catálogo executa estatísticas, normalizações, indicadores, trades e
-  OI/funding pelos adaptadores documentados. A próxima integração é o book
-  com o alinhamento temporal de trades. [Motor de features](docs/FEATURE_ENGINE.md)
+  OI/funding pelos adaptadores documentados. O book e os trades estão alinhados
+  no DAG. A próxima integração abrange long/short e liquidações observadas. [Motor de features](docs/FEATURE_ENGINE.md)
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
