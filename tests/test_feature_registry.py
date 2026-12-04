@@ -73,10 +73,16 @@ def test_source_specific_metadata_is_preserved_without_filling_gaps() -> None:
         elif definition.source == "normalizations":
             parent = "statistics.zscore" if definition.id.endswith("_zscore") else "statistics.mean"
             assert definition.dependencies == ((parent, "1"),)
-        elif (
-            definition.source == "orderflow"
-            and definition.inputs == ("trades",)
-            or definition.id in ("derivatives.open_interest", "derivatives.funding")
+        elif definition.id == "orderflow.compare_book":
+            assert definition.dependencies == (("orderflow.analyze_book", "1"),)
+        elif definition.id == "orderflow.compare_observed_flow":
+            assert definition.dependencies == (
+                ("orderflow.compare_book", "1"),
+                ("orderflow.trade_flow", "1"),
+            )
+        elif definition.source == "orderflow" or definition.id in (
+            "derivatives.open_interest",
+            "derivatives.funding",
         ):
             assert definition.dependencies == ()
         else:

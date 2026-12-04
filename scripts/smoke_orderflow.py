@@ -14,13 +14,15 @@ from audit_microstructure import observations_at
 from quantcore.domain.microstructure import Market, Trade
 from quantcore.market_data.book_evidence import replay_book_depth
 from quantcore.market_data.micro_sqlite import SQLiteMicroStore
+from quantcore.quantitative.feature_book import evaluate_book_features_as_of
 from quantcore.quantitative.feature_trades import (
     CVDParameters,
     VolumeProfileParameters,
     evaluate_trade_features_as_of,
 )
-from quantcore.quantitative.orderflow_book import analyze_book, estimate_execution
-from quantcore.quantitative.orderflow_book_changes import compare_book
+from quantcore.quantitative.orderflow import FlowComparison
+from quantcore.quantitative.orderflow_book import BookMetrics, ExecutionEstimate
+from quantcore.quantitative.orderflow_book_changes import BookChange
 from quantcore.quantitative.orderflow_cvd import CumulativeVolumeDelta
 from quantcore.quantitative.orderflow_profile import VolumeProfileResult
 from quantcore.quantitative.orderflow_trades import TradeFlowResult
@@ -35,7 +37,7 @@ _CUTOFF = datetime.fromisoformat("2026-11-30T19:37:37Z")
 _MAX_AGE = timedelta(seconds=10)
 
 
-def _book_checks(store, market, symbol, instrument):
+def _book_checks(store, market, symbol, instrument, trades):
     views = tuple(
         replay_book_depth(
             observations_at(store, market, symbol, _CUTOFF), instrument=instrument, as_of=_CUTOFF
@@ -45,31 +47,78 @@ def _book_checks(store, market, symbol, instrument):
         raise ValueError("no book generation reconstructed")
     for view in views:
         cutoff = view.available_at
-        metrics = analyze_book(view, as_of=cutoff, max_age=_MAX_AGE)
+        (metrics,) = evaluate_book_features_as_of(
+            (("orderflow.analyze_book", "1"),), view, as_of=cutoff, max_age=_MAX_AGE
+        )
+        if not isinstance(metrics, BookMetrics):
+            raise ValueError("unexpected depth result")
         bid, ask = max(x.price for x in view.bids), min(x.price for x in view.asks)
         if (metrics.bid, metrics.ask, metrics.spread) != (bid, ask, ask - bid):
             raise ValueError("book quote differs from known depth")
-    changes = 0
+    changes = aligned = populated = 0
     for previous, current in pairwise(views):
         if previous.generation != current.generation or previous.update_id != current.predecessor:
             continue
         cutoff = max(previous.available_at, current.available_at)
-        change = compare_book(previous, current, as_of=cutoff, max_age=_MAX_AGE)
+        keys = (("orderflow.compare_book", "1"),)
+        if previous.observed_at < current.observed_at:
+            keys += (("orderflow.compare_observed_flow", "1"),)
+        results = evaluate_book_features_as_of(
+            keys,
+            current,
+            previous=previous,
+            as_of=cutoff,
+            max_age=_MAX_AGE,
+            trades=trades,
+            feed="trade",
+        )
+        change = results[0]
+        if not isinstance(change, BookChange):
+            raise ValueError("unexpected change result")
+        if len(results) == 2:
+            comparison = results[1]
+            signed = [
+                row.data.quantity * (-1 if row.data.buyer_is_maker else 1)
+                for row in trades
+                if row.provenance.quality == "qualified"
+                and row.provenance.committed_at is not None
+                and row.provenance.committed_at <= cutoff
+                and row.provenance.event_at is not None
+                and previous.observed_at <= row.provenance.event_at < current.observed_at
+            ]
+            if (
+                not isinstance(comparison, FlowComparison)
+                or comparison.book != change
+                or comparison.trade_coverage.conflicts
+                or comparison.trade_delta_base != (sum(signed) if signed else None)
+            ):
+                raise ValueError("aligned trade delta differs from visible individual trades")
+            aligned += 1
+            populated += bool(signed)
         if change.previous_update_id != previous.update_id or change.update_id != current.update_id:
             raise ValueError("book change lost its generation reference")
         changes += 1
     sample = views[-1]
     best_ask = min(sample.asks, key=lambda level: level.price)
-    estimate = estimate_execution(
+    (estimate,) = evaluate_book_features_as_of(
+        (("orderflow.estimate_execution", "1"),),
         sample,
         side="buy",
         quantity=best_ask.quantity,
         as_of=sample.available_at,
         max_age=_MAX_AGE,
     )
+    if not isinstance(estimate, ExecutionEstimate):
+        raise ValueError("unexpected visible execution estimate")
     if estimate.filled_base != best_ask.quantity or estimate.average_price != best_ask.price:
         raise ValueError("visible-depth estimate disagrees with an exact single-level sweep")
-    return {"book_views": len(views), "adjacent_ofi": changes, "theoretical_sweeps": 1}
+    return {
+        "book_views": len(views),
+        "adjacent_ofi": changes,
+        "theoretical_sweeps": 1,
+        "aligned_windows": aligned,
+        "windows_with_trades": populated,
+    }
 
 
 def smoke(path: Path) -> dict[str, object]:
@@ -165,7 +214,7 @@ def smoke(path: Path) -> dict[str, object]:
                 "missing_between_observed_ids": result.coverage.missing_ids,
                 "profile_bins": len(profile.bins),
                 "cvd_points": len(cvd.points),
-                **_book_checks(store, market, symbol, rows[0].instrument),
+                **_book_checks(store, market, symbol, rows[0].instrument, rows),
             }
     return {
         "market": market,

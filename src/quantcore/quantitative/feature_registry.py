@@ -174,6 +174,20 @@ def _metric_definition(
     )
 
 
+_ORDERFLOW_DEPENDENCIES: dict[FeatureKey, tuple[FeatureKey, ...]] = {
+    ("orderflow.trade_flow", "1"): (),
+    ("orderflow.cumulative_volume_delta", "1"): (),
+    ("orderflow.volume_profile", "1"): (),
+    ("orderflow.analyze_book", "1"): (),
+    ("orderflow.estimate_execution", "1"): (),
+    ("orderflow.compare_book", "1"): (("orderflow.analyze_book", "1"),),
+    ("orderflow.compare_observed_flow", "1"): (
+        ("orderflow.compare_book", "1"),
+        ("orderflow.trade_flow", "1"),
+    ),
+}
+
+
 FEATURE_REGISTRY = FeatureRegistry(
     chain(
         (_metric_definition("statistics", name, spec) for name, spec in metrics.REGISTRY.items()),
@@ -197,7 +211,7 @@ FEATURE_REGISTRY = FeatureRegistry(
                 version=spec.version,
                 family="orderflow",
                 source="orderflow",
-                dependencies=() if spec.source == "trades" else None,
+                dependencies=_ORDERFLOW_DEPENDENCIES.get((f"orderflow.{name}", spec.version)),
                 inputs=(spec.source,),
                 measures=spec.measures,
             )
