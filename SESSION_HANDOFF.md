@@ -22,6 +22,11 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 - F2.5 em andamento na branch `codex/quantitative-feature-engine`; consulte
   o [checkpoint](docs/reviews/phase2.5-feature-engine.md) para realizações e
   pendências. Não avançar à F3 antes do gate integrado.
+- Uma corrida no certificado USD-M impede comprovar visibilidade histórica
+  por seu timestamp isolado; afeta o consumo confirmatório PIT e as evidências
+  históricas da F2.4. [Achado](docs/reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)
+- Recibo conservador e armazenamento separados têm testes sintéticos; falta
+  vinculá-los aos cálculos e validar relógio, incerteza e origem para uso PIT.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

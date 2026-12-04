@@ -1,0 +1,52 @@
+# Features e janelas temporais
+
+O motor da F2.5 está em construção. O catálogo pode ser inspecionado com
+`python -m quantcore.quantitative.feature_cli catalog`, e a definição de uma
+estatística ou normalização com `python -m quantcore.quantitative.feature_cli
+definition mean`. O cálculo de `snapshot`, armazenamento seletivo, `get`,
+`page`, `diagnostic` e `reproduce` usam a mesma CLI; consulte `--help`.
+
+`FeatureEngine.snapshot` aceita uma série, uma cadência e métricas unárias
+por requisição. O corte precisa conter o conjunto completo das revisões
+duráveis pertinentes, inclusive o antecedente da janela quando existente.
+`complete_revision_set=True` é uma declaração do chamador e não comprova a
+completude por si só. Não use a API como atalho para liberar dados Spot cujo
+consumo confirmatório continua bloqueado pela F1.6.
+
+`IncrementalFeatureEngine` admite grupos completos de observações e fecha o
+corte: variantes do mesmo grupo devem entrar juntas. Consultas posteriores
+no mesmo corte podem avançar o fim da janela sem novos dados. Para retornar a
+janelas anteriores, utilize lote ou uma nova instância. Valores indisponíveis,
+conflitos e lacunas permanecem explicitados na qualidade, não são preenchidos.
+
+`aggregate_candles` exige uma série de candles já identificada e qualificada;
+suas janelas são UTC, com semana iniciada na segunda-feira e mês de calendário.
+A agregação não comprova que o chamador forneceu todas as revisões. Nenhum
+valor é emitido para janela aberta, lacuna ou conflito. As cinco normalizações
+operam somente na janela passada, incluindo o ponto atual, e retornam erro de
+domínio quando a escala necessária é zero.
+
+O catálogo mantém os metadados disponíveis das cinco famílias, identificados
+por origem e versão. Metadados não declarados permanecem ausentes. Ainda não há
+execução integrada de todos os fluxos e derivativos nem de um DAG interfamílias;
+acompanhe o [checkpoint](reviews/phase2.5-feature-engine.md).
+O executor de estatísticas e normalizações confere a existência da versão no
+catálogo antes de calcular; essa verificação não executa o grafo de dependências.
+
+`read_futures_close_series` consulta todas as variantes duráveis de candles
+USD-M finais para instrumento, intervalo e corte. Ele preserva as evidências
+integrais e sinaliza alterações conflitantes no candle mesmo que o fechamento
+seja igual. A leitura é integral em memória e deve ser repetida em outro corte.
+`evaluate_indicator_as_of` avalia indicadores sobre barras fornecidas pelo
+chamador, que é responsável por sua identidade e pelas revisões completas;
+cada chamada refaz o segmento, incluindo os dados necessários à inicialização.
+Para resultados em unidade base, forneça `base_unit` e metadados tipados do
+instrumento compatíveis com venue, mercado, símbolo e unidade da série.
+Os adaptadores `read_open_interest_series` e `read_funding_series` também
+leem a auditoria durável USD-M; variantes conflitantes bloqueiam o acesso
+confirmatório. A ausência de um evento no banco não prova ausência na fonte.
+
+`FeatureBundle` reúne snapshots de métricas e resultados de indicadores para
+um mesmo instrumento e corte, preservando timeframes e referências. A
+identidade depende do conteúdo e independe da ordem das entradas. A cadência
+de indicadores informada no bundle é responsabilidade de quem os produz.

@@ -17,8 +17,13 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
 - **Próxima ação** Continuar a F2.5 pelo acoplamento do executor ao registry
-  e às fontes PIT, validar famílias elegíveis e concluir o gate integrado F2.
+  e às fontes PIT, vincular recibos aos cálculos, validar relógio e concluir
+  o gate integrado F2.
   [Checkpoint](../reviews/phase2.5-feature-engine.md)
+- **Bloqueio PIT USD-M** Auditoria reproduziu publicação de certificado após
+  o timestamp que ele registra. Não usar replays históricos desse certificado
+  como prova de visibilidade até uma solução e validação causal; também afeta
+  as evidências históricas da F2.4. [Achado](../reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)
 - **Catálogo de derivativos** Gate com 483 testes e smokes repetidos.
   [Auditoria](../reviews/phase2.4-registry.md)
 - **Replay quantitativo** Paridade de OI, funding e ratios demonstrada em
@@ -68,6 +73,6 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 | 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
 | 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
-| 02.4 | verified | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Limites de Spot e cobertura amostral registrados; integração com main pendente |
+| 02.4 | verified (PIT histórico sob revisão) | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Corrida do certificado USD-M sob revisão; integração com main pendente |
 | 02.5 | in_progress | `codex/quantitative-feature-engine` | [Checkpoint](../reviews/phase2.5-feature-engine.md) | Integração de famílias, fontes PIT e gate integrado F2 pendentes |
 | 03.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

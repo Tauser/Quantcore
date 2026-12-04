@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.quantitative.contracts import MetricParameters, MetricResult, Sample, SeriesId
 from quantcore.quantitative.feature_normalization import NORMALIZATIONS, calculate_normalization
+from quantcore.quantitative.feature_registry import FEATURE_REGISTRY
 from quantcore.quantitative.metrics import MetricSpec, get_metric
 from quantcore.quantitative.rolling import RollingWindow
 
@@ -48,7 +49,12 @@ def _hash(value: object) -> str:
 
 
 def _spec(metric: str) -> MetricSpec:
-    return NORMALIZATIONS[metric] if metric in NORMALIZATIONS else get_metric(metric)
+    normalization = metric in NORMALIZATIONS
+    spec = NORMALIZATIONS[metric] if normalization else get_metric(metric)
+    namespace = "normalizations" if normalization else "statistics"
+    if (f"{namespace}.{spec.id}", spec.version) not in FEATURE_REGISTRY.definitions:
+        raise ValueError("feature version is absent from the catalog")
+    return spec
 
 
 def _missing_end(

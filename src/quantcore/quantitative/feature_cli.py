@@ -1,4 +1,4 @@
-"""Inspect the feature catalog and calculate, store or reproduce selected snapshots."""
+"""Inspect the feature catalog and calculate, store, reproduce or compose selected snapshots."""
 
 import argparse
 import json
@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.quantitative.contracts import MetricParameters, Sample, SeriesId
+from quantcore.quantitative.feature_bundle import FeatureBundle, FeatureBundleEntry
+from quantcore.quantitative.feature_bundle_store import SQLiteFeatureBundleStore
 from quantcore.quantitative.feature_engine import FeatureEngine, FeatureSnapshot
 from quantcore.quantitative.feature_normalization import NORMALIZATIONS
 from quantcore.quantitative.feature_registry import source_catalog
@@ -26,6 +28,12 @@ class SnapshotRequest(BaseModel):
     parameters: MetricParameters
     metrics: tuple[str, ...]
     complete_revision_set: bool
+
+
+class BundleRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    as_of: UTCTimestamp
+    entries: tuple[FeatureBundleEntry, ...]
 
 
 def _calculate_snapshot(path: Path) -> FeatureSnapshot:
@@ -55,6 +63,12 @@ def _stored_snapshot(path: Path, identity: str) -> FeatureSnapshot:
     if snapshot is None:
         raise ValueError("snapshot identity was not found")
     return snapshot
+
+
+def _existing_bundle_store(path: Path) -> SQLiteFeatureBundleStore:
+    if not path.is_file():
+        raise ValueError("bundle database file does not exist")
+    return SQLiteFeatureBundleStore(path)
 
 
 def _diagnostic(snapshot: FeatureSnapshot) -> dict[str, object]:
@@ -93,6 +107,33 @@ def _run(args: argparse.Namespace) -> object:
         if args.store is not None:
             SQLiteFeatureStore(args.store).save(calculated)
         return calculated.model_dump(mode="json")
+    if args.command == "bundle":
+        payload = args.request.read_bytes()
+        if args.validate:
+            bundle = FeatureBundle.model_validate_json(payload)
+        else:
+            request = BundleRequest.model_validate_json(payload)
+            bundle = FeatureBundle.build(as_of=request.as_of, entries=request.entries)
+        if args.store is not None:
+            SQLiteFeatureBundleStore(args.store).save(bundle)
+        return bundle.model_dump(mode="json")
+    if args.command == "bundle-get":
+        stored_bundle = _existing_bundle_store(args.database).get(args.identity)
+        if stored_bundle is None:
+            raise ValueError("bundle identity was not found")
+        return stored_bundle.model_dump(mode="json")
+    if args.command == "bundle-page":
+        bundle_page = _existing_bundle_store(args.database).page(
+            venue=args.venue,
+            market=args.market,
+            instrument=args.instrument,
+            limit=args.limit,
+            after=args.after,
+        )
+        return {
+            "bundles": [bundle.model_dump(mode="json") for bundle in bundle_page.bundles],
+            "next_cursor": bundle_page.next_cursor,
+        }
     if args.command == "page":
         series = SeriesId.model_validate_json(args.series.read_bytes())
         page = _existing_store(args.database).page(series, limit=args.limit, after=args.after)
@@ -120,6 +161,31 @@ def main() -> None:
     )
     calculate.add_argument("request", type=Path, help="snapshot request JSON file")
     calculate.add_argument("--store", type=Path, help="persist the result in this SQLite database")
+
+    bundle = commands.add_parser("bundle", help="compose or validate existing feature results")
+    bundle.add_argument(
+        "request", type=Path, help="JSON file with as_of and entries of timeframe and result"
+    )
+    bundle.add_argument(
+        "--validate", action="store_true", help="verify a previously exported bundle"
+    )
+    bundle.add_argument("--store", type=Path, help="persist the bundle in this SQLite database")
+
+    bundle_get = commands.add_parser("bundle-get", help="read a stored bundle by identity")
+    bundle_get.add_argument("database", type=Path, help="SQLite bundle database")
+    bundle_get.add_argument("identity", help="stored bundle identity")
+
+    bundle_page = commands.add_parser(
+        "bundle-page", help="list stored bundles for one instrument in insertion order"
+    )
+    bundle_page.add_argument("database", type=Path, help="SQLite bundle database")
+    bundle_page.add_argument("--venue", required=True, help="instrument venue")
+    bundle_page.add_argument("--market", required=True, help="instrument market")
+    bundle_page.add_argument("--instrument", required=True, help="instrument symbol")
+    bundle_page.add_argument(
+        "--limit", type=int, default=100, help=f"page size from 1 to {MAX_PAGE_SIZE}"
+    )
+    bundle_page.add_argument("--after", help="bundle identity from the last page's next_cursor")
 
     get = commands.add_parser("get", help="read a stored snapshot by identity")
     diagnose = commands.add_parser(

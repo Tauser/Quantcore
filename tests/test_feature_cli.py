@@ -4,13 +4,19 @@ import json
 import sqlite3
 import subprocess
 import sys
+from collections.abc import Mapping
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from quantcore.quantitative.contracts import SeriesId
 from quantcore.quantitative.feature_store import MAX_PAGE_SIZE
+from quantcore.quantitative.indicator_types import IndicatorBar
+from quantcore.quantitative.indicators import IndicatorWindow
 
 pytestmark = pytest.mark.synthetic
 _SERIES = {
@@ -51,11 +57,13 @@ def _error(*args: str | Path, message: str) -> str:
     return result.stderr
 
 
-def _request(path: Path, *, value: str | float = "4.000") -> Path:
+def _request(
+    path: Path, *, value: str | float = "4.000", series: Mapping[str, str] = _SERIES
+) -> Path:
     path.write_text(
         json.dumps(
             {
-                "series": _SERIES,
+                "series": dict(series),
                 "samples": [
                     {
                         "end_at": f"2026-01-01T00:00:0{second}Z",
@@ -150,3 +158,129 @@ def test_cli_invalid_request_rejects_external_values_without_echo(tmp_path: Path
     assert "4.25" not in stderr
     assert not db.exists()
     _error("snapshot", tmp_path / "missing.json", message="missing.json")
+
+
+def test_cli_bundle_composes_existing_results_and_validates_export(tmp_path: Path) -> None:
+    snapshot = _output("snapshot", _request(tmp_path / "request.json"))
+    end = datetime(2026, 1, 1, tzinfo=UTC)
+    step = timedelta(seconds=5)
+    cutoff = end + timedelta(seconds=3)
+    series = SeriesId.model_validate(_SERIES | {"dataset": "ohlcv"})
+    indicator = IndicatorWindow("sma", series, step, parameters={"period": 1}).advance(
+        IndicatorBar(
+            open_at=end - step,
+            end_at=end,
+            available_at=end,
+            open=Decimal(3),
+            high=Decimal(3),
+            low=Decimal(3),
+            close=Decimal(3),
+            base_volume=Decimal(1),
+            reference="ohlcv-example",
+        ),
+        as_of=cutoff,
+    )
+    entries = [
+        {"timeframe": "1s", "result": snapshot},
+        {"timeframe": "5s", "result": indicator.model_dump(mode="json")},
+    ]
+    input_path = tmp_path / "bundle-input.json"
+    input_path.write_text(
+        json.dumps({"as_of": snapshot["as_of"], "entries": entries}), encoding="utf-8"
+    )
+    bundle = _output("bundle", input_path)
+    assert bundle["as_of"] == snapshot["as_of"]
+    assert bundle["version"] == "1"
+    assert len(bundle["identity"]) == 64
+    assert sorted(bundle["entries"], key=lambda entry: entry["timeframe"]) == entries
+
+    exported = tmp_path / "bundle.json"
+    exported.write_text(json.dumps(bundle), encoding="utf-8")
+    assert _output("bundle", exported, "--validate") == bundle
+    db = tmp_path / "bundle.db"
+    assert _output("bundle", exported, "--validate", "--store", db) == bundle
+    assert _output("bundle-get", db, bundle["identity"]) == bundle
+    exported.write_text(json.dumps(bundle | {"identity": "invalid"}), encoding="utf-8")
+    should_stay_absent = tmp_path / "invalid.db"
+    _error(
+        "bundle",
+        exported,
+        "--validate",
+        "--store",
+        should_stay_absent,
+        message="identity does not match",
+    )
+    assert not should_stay_absent.exists()
+
+    input_path.write_text(
+        json.dumps({"as_of": end.isoformat(), "entries": entries}), encoding="utf-8"
+    )
+    _error("bundle", input_path, message="same cutoff")
+
+
+def test_cli_bundle_storage_is_selective_and_paginates_instrument_scope(tmp_path: Path) -> None:
+    def request(name: str, *, value: str, instrument: str = _SERIES["instrument"]) -> Path:
+        snapshot = _output(
+            "snapshot",
+            _request(
+                tmp_path / f"snapshot-{name}.json",
+                value=value,
+                series=_SERIES | {"instrument": instrument},
+            ),
+        )
+        path = tmp_path / f"bundle-{name}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "as_of": snapshot["as_of"],
+                    "entries": [{"timeframe": "1s", "result": snapshot}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return path
+
+    db = tmp_path / "bundles.db"
+    first_request = request("first", value="4")
+    unsaved = _output("bundle", first_request)
+    _error("bundle-get", db, unsaved["identity"], message="bundle database file does not exist")
+    assert not db.exists()
+
+    first = _output("bundle", first_request, "--store", db)
+    other = _output("bundle", request("other", value="6", instrument="other"), "--store", db)
+    second = _output("bundle", request("second", value="8"), "--store", db)
+    assert _output("bundle", first_request, "--store", db) == first == unsaved
+    assert _output("bundle-get", db, second["identity"]) == second
+    _error("bundle-get", db, "unknown", message="bundle identity was not found")
+
+    scope = (
+        "--venue",
+        _SERIES["venue"],
+        "--market",
+        _SERIES["market"],
+        "--instrument",
+        _SERIES["instrument"],
+    )
+    assert _output("bundle-page", db, *scope, "--limit", "1") == {
+        "bundles": [first],
+        "next_cursor": first["identity"],
+    }
+    assert _output("bundle-page", db, *scope, "--after", first["identity"]) == {
+        "bundles": [second],
+        "next_cursor": None,
+    }
+    assert _output("bundle-page", db, *scope[:-1], "other") == {
+        "bundles": [other],
+        "next_cursor": None,
+    }
+    _error(
+        "bundle-page", db, *scope, "--after", other["identity"], message="cursor does not identify"
+    )
+    _error(
+        "bundle-page",
+        db,
+        *scope,
+        "--limit",
+        str(MAX_PAGE_SIZE + 1),
+        message="limit must be an integer",
+    )
