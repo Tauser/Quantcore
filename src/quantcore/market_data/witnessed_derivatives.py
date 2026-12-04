@@ -1,0 +1,99 @@
+"""Recalculate OI and funding from one witnessed local USD-M population."""
+
+from decimal import Decimal
+from typing import Literal, Self
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
+from quantcore.domain.futures import FundingRate, OpenInterest
+from quantcore.market_data.binance_futures import FUNDING, OPEN_INTEREST, OPEN_INTEREST_HISTORY
+from quantcore.market_data.futures_witness import FuturesSeriesWitness
+from quantcore.quantitative.contracts import SeriesId
+from quantcore.quantitative.derivatives_funding import FundingMetrics, funding_metrics
+from quantcore.quantitative.derivatives_oi import OpenInterestMetrics, open_interest_metrics
+from quantcore.quantitative.feature_derivative_result import DerivativeFeatureResult
+
+
+def _calculate(witness: FuturesSeriesWitness, percentile: Decimal) -> DerivativeFeatureResult:
+    rows = witness.observations_at(witness.observed_at)
+    if not rows:
+        raise ValueError("witness contains no observed derivatives")
+    if any(
+        not row.chronological
+        or row.event_at is None
+        or row.available_at is None
+        or not row.event_at <= row.processed_at <= row.available_at <= witness.observed_at
+        for row in rows
+    ):
+        raise ValueError("witness contains temporally ineligible observations")
+    instrument = witness.instrument
+    native: OpenInterestMetrics | FundingMetrics
+    if witness.series.startswith("open_interest:"):
+        if any(
+            not isinstance(row.data, OpenInterest)
+            or row.transport != "rest"
+            or row.resource != (OPEN_INTEREST if row.data.period is None else OPEN_INTEREST_HISTORY)
+            for row in rows
+        ):
+            raise ValueError("unexpected open interest source")
+        native = open_interest_metrics(rows, as_of=witness.observed_at, percentile=percentile)
+        unit = instrument.base_asset
+    elif witness.series.startswith("funding:"):
+        if any(
+            not isinstance(row.data, FundingRate)
+            or (
+                row.data.state == "applied"
+                and (
+                    row.resource != FUNDING
+                    or row.transport != "rest"
+                    or row.event_at != row.data.effective_at
+                )
+            )
+            or (
+                row.data.state == "announced"
+                and (
+                    row.resource != f"{instrument.symbol.lower()}@markPrice@1s"
+                    or row.transport != "websocket"
+                    or row.published_at != row.event_at
+                    or row.event_at is None
+                    or row.event_at >= row.data.effective_at
+                )
+            )
+            for row in rows
+        ):
+            raise ValueError("unexpected funding source")
+        native = funding_metrics(rows, as_of=witness.observed_at, percentile=percentile)
+        unit = "1"
+    else:
+        raise ValueError("unsupported witnessed derivatives population")
+    series = SeriesId(
+        venue=instrument.venue,
+        market=instrument.market,
+        instrument=instrument.symbol,
+        source="futures_series_v1",
+        dataset=witness.series,
+        version="1",
+        unit=unit,
+    )
+    return DerivativeFeatureResult.build(
+        series=series, instrument=instrument, percentile=percentile, result=native
+    )
+
+
+class WitnessedDerivative(BaseModel):
+    """A reproducible local calculation, pending clock uncertainty qualification."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    eligibility: Literal["research_only"] = "research_only"
+    witness: FuturesSeriesWitness
+    feature: DerivativeFeatureResult
+
+    @classmethod
+    def calculate(cls, witness: FuturesSeriesWitness, *, percentile: Decimal) -> Self:
+        return cls(witness=witness, feature=_calculate(witness, percentile))
+
+    @model_validator(mode="after")
+    def verify_reproduction(self) -> Self:
+        if self.feature != _calculate(self.witness, self.feature.percentile):
+            raise ValueError("feature does not reproduce from the witnessed variants")
+        return self

@@ -16,9 +16,9 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Continuar a F2.5 pelo acoplamento do executor ao registry
-  e às fontes PIT, vincular recibos aos cálculos, validar relógio e concluir
-  o gate integrado F2.
+- **Próxima ação** Continuar a F2.5 pela propagação da incerteza de relógio,
+  identidade de origem e vínculo do recibo aos bundles; integrar famílias e
+  executar o gate integrado F2.
   [Checkpoint](../reviews/phase2.5-feature-engine.md)
 - **Bloqueio PIT USD-M** Auditoria reproduziu publicação de certificado após
   o timestamp que ele registra. Não usar replays históricos desse certificado

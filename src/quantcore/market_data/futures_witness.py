@@ -61,10 +61,12 @@ class FuturesSeriesWitness(BaseModel):
         return self
 
     def observations_at(self, as_of: datetime) -> tuple[FuturesObservation, ...]:
-        """Return eligible copies with commit availability bounded by this observation.
+        """Return research copies with commit availability bounded by this observation.
 
         Each copied commit field serves as a conservative release time for consumers.
         The evidence variants keep the original durable commit timestamp.
+        Clock offset and uncertainty are not represented in this v1 record;
+        the exact UTC cutoff is not qualified for confirmatory decisions.
         """
         witnessed = type(self).model_validate(self.model_dump())
         cutoff = _STAMP.validate_python(as_of)

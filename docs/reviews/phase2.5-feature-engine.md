@@ -65,6 +65,17 @@ reinício e corrupção. Seu hash não autentica o produtor nem identifica a
 instância física. Os limites de incerteza do relógio e a vinculação do recibo
 aos cálculos ainda precisam ser incorporados à avaliação confirmatória.
 
+`scripts/smoke_witness_clock.py` consultou o horário público da Binance e
+observou uma cópia do snapshot de OI BTCUSDT no instante local
+2026-12-04 01:55:36.889059 UTC. O monitor reportou offset estimado de
+146,265 ms e incerteza de 289,407 ms. O recibo
+`8f247fa051c4e9241192ea84205efe0613fa62a330dbe235f10da1cbf6d9e288`
+foi preservado em `.artifacts/audit-2.5/witnesses.sqlite`; 288 observações
+foram recalculadas pelo novo contrato `WitnessedDerivative`. A incerteza não
+está incorporada ao corte do resultado, portanto este smoke não libera uso
+confirmatório de decisões em um UTC exato nem valida cortes anteriores.
+O recibo e o snapshot local não demonstram cobertura upstream ou autenticidade.
+
 Gate posterior: `./.venv/Scripts/python.exe scripts/check.py` passou com
 588 testes, Ruff, mypy, pip check e validação estática do harness. Revisões de
 fonte identificaram grade UTC incorreta e conflito anterior a uma lacuna;
@@ -75,6 +86,11 @@ integração do bundle de derivativos; não constitui o gate final da F2.5.
 O gate subsequente passou com 647 testes, Ruff, mypy, pip check e validação
 estática do harness. O recibo foi testado com dados sintéticos; falta
 qualificação de relógio real e integração completa ao cálculo.
+O gate seguinte passou com 648 testes antes da adição do smoke de relógio;
+o cálculo testemunhado foi validado em teste sintético e no smoke descrito.
+Um novo gate passou com 649 testes após o teste de funding anunciado. O
+resultado `WitnessedDerivative` é marcado `research_only`; seu campo de
+feature isolado ainda não transmite essa restrição a um bundle genérico.
 
 Gate intermediário `./.venv/Scripts/python.exe scripts/check.py`: 568 testes,
 Ruff lint e formato, mypy, pip check e validação estática de 19 perfis e oito
