@@ -21,11 +21,22 @@ _TIMESTAMP = TypeAdapter[datetime](UTCTimestamp)
 type _Feature = MetricResult | IndicatorResult | DerivativeFeatureResult
 
 
+class DerivativeReceiptReference(BaseModel):
+    """Identity for independent replay against a USD-M witness store."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    witness_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+    eligibility: Literal["research_only"] = "research_only"
+
+
 class FeatureBundleEntry(BaseModel):
     """Compose one snapshot, indicator or native derivative result."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
     timeframe: Timeframe | None
+    receipt: DerivativeReceiptReference | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     result: FeatureSnapshot | IndicatorResult | DerivativeFeatureResult
 
     @model_validator(mode="after")
@@ -33,6 +44,8 @@ class FeatureBundleEntry(BaseModel):
         if isinstance(self.result, DerivativeFeatureResult):
             if self.timeframe is not None:
                 raise ValueError("derivatives bundle entries require an absent timeframe")
+        elif self.receipt is not None:
+            raise ValueError("only derivatives entries can reference a USD-M witness")
         elif self.timeframe is None:
             raise ValueError("windowed bundle entries require a timeframe")
         return self

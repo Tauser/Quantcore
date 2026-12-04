@@ -57,3 +57,37 @@ def test_witnessed_funding_keeps_future_announcement(tmp_path):
     result = WitnessedDerivative.calculate(witness, percentile=Decimal(50))
     assert result.feature.result.effective_at > witness.observed_at
     assert result.feature.result.cumulative_applied is None
+
+
+def test_bundle_receipt_survives_storage_and_replays_only_matching_content(tmp_path):
+    from quantcore.market_data.futures_witness_store import SQLiteFuturesWitnessStore
+    from quantcore.quantitative.feature_bundle import FeatureBundle
+    from quantcore.quantitative.feature_bundle_store import SQLiteFeatureBundleStore
+
+    source = SQLiteFuturesStore(tmp_path / "source.sqlite")
+    source.write_futures((_oi("2"),), release=lambda: _START)
+    witness = _observe(source, _clock())
+    result = WitnessedDerivative.calculate(witness, percentile=Decimal(50))
+    entry = result.bundle_entry()
+    bundle = FeatureBundle.build(as_of=witness.observed_at, entries=[entry])
+    bare = entry.model_copy(update={"receipt": None})
+    assert (
+        FeatureBundle.build(as_of=witness.observed_at, entries=[bare]).identity != bundle.identity
+    )
+    bundles = SQLiteFeatureBundleStore(tmp_path / "bundle.sqlite")
+    assert bundles.save(bundle)
+    stored = bundles.get(bundle.identity)
+    assert stored is not None
+    receipts = SQLiteFuturesWitnessStore(tmp_path / "receipts.sqlite")
+    with pytest.raises(ValueError, match="not found"):
+        WitnessedDerivative.reproduce_entry(stored.entries[0], receipts)
+    assert receipts.save(witness)
+    assert WitnessedDerivative.reproduce_entry(stored.entries[0], receipts) == result
+    with pytest.raises(ValueError, match="requires a referenced"):
+        WitnessedDerivative.reproduce_entry(bare, receipts)
+    source = SQLiteFuturesStore(tmp_path / "other.sqlite")
+    source.write_futures((_oi("3"),), release=lambda: _START)
+    other = WitnessedDerivative.calculate(_observe(source, _clock()), percentile=Decimal(50))
+    mismatch = entry.model_copy(update={"result": other.feature})
+    with pytest.raises(ValueError, match="does not reproduce"):
+        WitnessedDerivative.reproduce_entry(mismatch, receipts)

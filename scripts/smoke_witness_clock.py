@@ -19,6 +19,8 @@ from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
 from quantcore.market_data.futures_witness import observe_futures_series
 from quantcore.market_data.futures_witness_store import SQLiteFuturesWitnessStore
 from quantcore.market_data.witnessed_derivatives import WitnessedDerivative
+from quantcore.quantitative.feature_bundle import FeatureBundle
+from quantcore.quantitative.feature_bundle_store import SQLiteFeatureBundleStore
 
 
 def main() -> None:
@@ -48,7 +50,11 @@ def main() -> None:
             raise ValueError("no source observation")
         instrument = FuturesObservation.model_validate_json(raw[0]).instrument
         witness = observe_futures_series(
-            SQLiteFuturesStore(path), instrument=instrument, series="open_interest:5m", clock=clock
+            SQLiteFuturesStore(path),
+            instrument=instrument,
+            series="open_interest:5m",
+            clock=clock,
+            capture_barrier=True,
         )
         receipt_store = SQLiteFuturesWitnessStore(Path(".artifacts/audit-2.5/witnesses.sqlite"))
         receipt_store.save(witness)
@@ -56,14 +62,25 @@ def main() -> None:
         if stored is None:
             raise ValueError("witness was not stored")
         result = WitnessedDerivative.calculate(stored, percentile=Decimal(50))
+        bundle = FeatureBundle.build(as_of=witness.observed_at, entries=[result.bundle_entry()])
+        bundles = SQLiteFeatureBundleStore(Path(".artifacts/audit-2.5/witness-bundles.sqlite"))
+        bundles.save(bundle)
+        loaded = bundles.get(bundle.identity)
+        if (
+            loaded is None
+            or WitnessedDerivative.reproduce_entry(loaded.entries[0], receipt_store) != result
+        ):
+            raise ValueError("bundle replay failed")
         print(
             json.dumps(
                 {
                     "source_sha256": digest,
+                    "bundle_sha256": bundle.identity,
                     "series": witness.series,
                     "instrument": instrument.symbol,
                     "observed_at": witness.observed_at.isoformat(),
                     "clock_quality": witness.clock_quality,
+                    "barrier": witness.barrier.model_dump(mode="json") if witness.barrier else None,
                     "clock_offset_ms": clock.sample.offset_ms if clock.sample else None,
                     "clock_uncertainty_ms": clock.sample.uncertainty_ms if clock.sample else None,
                     "observations": len(witness.variants),

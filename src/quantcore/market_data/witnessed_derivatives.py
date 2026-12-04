@@ -8,10 +8,12 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from quantcore.domain.futures import FundingRate, OpenInterest
 from quantcore.market_data.binance_futures import FUNDING, OPEN_INTEREST, OPEN_INTEREST_HISTORY
 from quantcore.market_data.futures_witness import FuturesSeriesWitness
+from quantcore.market_data.futures_witness_store import SQLiteFuturesWitnessStore
 from quantcore.market_data.witness_clock_bounds import WitnessClockBounds
 from quantcore.quantitative.contracts import SeriesId
 from quantcore.quantitative.derivatives_funding import FundingMetrics, funding_metrics
 from quantcore.quantitative.derivatives_oi import OpenInterestMetrics, open_interest_metrics
+from quantcore.quantitative.feature_bundle import DerivativeReceiptReference, FeatureBundleEntry
 from quantcore.quantitative.feature_derivative_result import DerivativeFeatureResult
 
 
@@ -92,6 +94,24 @@ class WitnessedDerivative(BaseModel):
     @classmethod
     def calculate(cls, witness: FuturesSeriesWitness, *, percentile: Decimal) -> Self:
         return cls(witness=witness, feature=_calculate(witness, percentile))
+
+    def bundle_entry(self) -> FeatureBundleEntry:
+        checked = type(self).model_validate(self.model_dump())
+        return FeatureBundleEntry(
+            timeframe=None,
+            receipt=DerivativeReceiptReference(witness_sha256=checked.witness.sha256),
+            result=checked.feature,
+        )
+
+    @classmethod
+    def reproduce_entry(cls, entry: FeatureBundleEntry, store: SQLiteFuturesWitnessStore) -> Self:
+        checked = FeatureBundleEntry.model_validate(entry.model_dump())
+        if checked.receipt is None or not isinstance(checked.result, DerivativeFeatureResult):
+            raise ValueError("derivative replay requires a referenced witness")
+        witness = store.get(checked.receipt.witness_sha256)
+        if witness is None:
+            raise ValueError("referenced witness was not found")
+        return cls(witness=witness, feature=checked.result)
 
     @model_validator(mode="after")
     def verify_reproduction(self) -> Self:

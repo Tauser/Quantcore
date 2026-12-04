@@ -50,3 +50,16 @@ confirmatório. A ausência de um evento no banco não prova ausência na fonte.
 um mesmo instrumento e corte, preservando timeframes e referências. A
 identidade depende do conteúdo e independe da ordem das entradas. A cadência
 de indicadores informada no bundle é responsabilidade de quem os produz.
+
+### Reprodução de derivativos com recibo
+
+Use `observe_futures_series(..., capture_barrier=True)` para registrar, no recibo
+v2, a leitura após materializar as linhas e a leitura após validar suas variantes.
+Ambas ocorrem sob a mesma transação SQLite com exclusão de escritores. A opção
+padrão mantém o formato v1. Os ticks monotônicos só são comparáveis na captura.
+
+`WitnessedDerivative.bundle_entry()` inclui o SHA-256 do recibo e a elegibilidade
+`research_only` na identidade do bundle. Após carregar o bundle persistido, use
+`WitnessedDerivative.reproduce_entry(entry, receipt_store)` para recuperar o
+recibo e conferir o cálculo. A validação estrutural isolada de um bundle aceita
+referências sem consultar o banco de recibos.

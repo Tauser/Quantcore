@@ -26,8 +26,9 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   por seu timestamp isolado; afeta o consumo confirmatório PIT e as evidências
   históricas da F2.4. [Achado](docs/reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)
 - OI/funding podem ser recalculados a partir de recibo. Um smoke com relógio
-  público preservou um recibo real; incerteza, identidade de origem e vínculo
-  com bundles continuam pendentes para uso PIT confirmatório.
+  público reproduziu o bundle de OI a partir do recibo v2 persistido. A
+  incerteza excedeu a duração entre os marcos sob barreira. Qualificação UTC
+  e identidade da origem continuam pendentes para uso PIT confirmatório.
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.

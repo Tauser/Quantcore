@@ -16,9 +16,10 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Continuar a F2.5 pela prova dos marcos temporais sob barreira,
-  evidência de erro/deriva e identidade de origem, vínculo dos recibos aos
-  bundles, integração de famílias e gate integrado F2.
+- **Próxima ação** Continuar a F2.5 pela integração das famílias e do DAG. Para
+  o gate PIT, qualificar erro absoluto, deriva e identidade de origem. O recibo
+  v2 registra os marcos sob barreira e o replay de bundles OI/funding usa o
+  recibo referenciado. Smoke BTCUSDT com 288 observações e janela UTC vazia.
   [Checkpoint](../reviews/phase2.5-feature-engine.md)
 - **Bloqueio PIT USD-M** Auditoria reproduziu publicação de certificado após
   o timestamp que ele registra. Não usar replays históricos desse certificado

@@ -140,3 +140,26 @@ smokes proporcionais às fontes elegíveis, benchmark multidimensional, relatór
 integrado da Fase 2 e gate final. Candles Spot seguem sujeitos à restrição
 documentada na F1.6; liquidações continuam amostrais. Não avançar para F3
 com base neste checkpoint.
+
+### Captura sob barreira e reprodução de bundle com recibo v2
+
+O teste com uma segunda conexão SQLite tentou adquirir uma transação de escrita
+nos dois marcos e só conseguiu após o encerramento da leitura. Um salto de
+relógio no último marco desqualificou o recibo. O teste de replay persistiu
+bundle e recibo em bancos separados e exerceu ausência de recibo, ausência de
+referência e divergência do valor recalculado. A revisão deste recorte foi local.
+
+O comando `.venv/Scripts/python.exe scripts/smoke_witness_clock.py` releu
+288 observações de OI BTCUSDT 5m do snapshot USD-M congelado. No replay com
+persistência, os marcos do relógio local foram 02:21:39.008030 e 02:21:39.019862,
+em 2026-12-04 UTC. Intervalo local de 11,832 ms, offset estimado de +157,277 ms
+e incerteza estimada de 297,551 ms. Sob essas estimativas a janela condicional
+é vazia mesmo com deriva assumida zero. O resultado reproduzido permanece
+`research_only`. A medição descreve exclusivamente a leitura da cópia local.
+
+- Recibo em `.artifacts/audit-2.5/witnesses.sqlite`, SHA-256
+  `a2c3101f181b326f4a8d6e42dff9402bb221f7fb68ea77fd412b509d3132e24f`.
+- Bundle em `.artifacts/audit-2.5/witness-bundles.sqlite`, identidade
+  `454869258020edb55d45c86176090ed38ee506a8b992fa1a017b2891651d17af`.
+
+Gate completo com Python 3.14.4 via .venv/Scripts/python.exe scripts/check.py. Ruff, formato, mypy (73 arquivos), pytest (655 testes), pip check e validação dos 19 perfis e oito skills passaram.

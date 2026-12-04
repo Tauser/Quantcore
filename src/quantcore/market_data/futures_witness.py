@@ -6,7 +6,7 @@ from datetime import datetime
 from hashlib import sha256
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, TypeAdapter, model_validator
 
 from quantcore.domain.futures import FuturesObservation, PerpetualInstrument
 from quantcore.domain.ohlcv import UTCTimestamp
@@ -24,6 +24,16 @@ def _digest(payload: object) -> str:
     return sha256(encoded.encode()).hexdigest()
 
 
+class BarrierMarkers(BaseModel):
+    """Local wall and monotonic samples taken in one SQLite writer transaction."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    after_read_tick: FiniteFloat
+    before_unlock_tick: FiniteFloat
+    before_unlock_at: UTCTimestamp
+    before_unlock_generation: int
+
+
 class FuturesSeriesWitness(BaseModel):
     """A portable record of a qualified host clock and one local database view.
 
@@ -32,7 +42,8 @@ class FuturesSeriesWitness(BaseModel):
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
-    version: Literal[1] = 1
+    version: Literal[1, 2] = 1
+    barrier: BarrierMarkers | None = Field(default=None, exclude_if=lambda value: value is None)
     instrument: PerpetualInstrument
     series: str
     observed_at: UTCTimestamp
@@ -45,6 +56,18 @@ class FuturesSeriesWitness(BaseModel):
     def validate_witness(self) -> Self:
         if not self.series or self.series != self.series.strip():
             raise ValueError("witness requires an exact nonblank population name")
+        if (self.version == 2) != (self.barrier is not None):
+            raise ValueError("only v2 witnesses carry barrier markers")
+        if (
+            self.barrier
+            and self.clock_quality == "qualified"
+            and (
+                self.barrier.before_unlock_generation != self.clock_generation
+                or self.barrier.before_unlock_tick < self.barrier.after_read_tick
+                or self.barrier.before_unlock_at < self.observed_at
+            )
+        ):
+            raise ValueError("qualified barrier markers must be ordered within one generation")
         for row in self.variants:
             series, _, _ = _identity(row)
             if (
@@ -106,11 +129,13 @@ def observe_futures_series(
     instrument: PerpetualInstrument,
     series: str,
     clock: ClockMonitor,
+    capture_barrier: bool = False,
 ) -> FuturesSeriesWitness:
     """Read all locally certified variants and sample the monitored clock before unlocking."""
     if not series or series != series.strip():
         raise ValueError("witness requires an exact nonblank population name")
     table = "futures_liquidations_v1" if series == "liquidation" else "futures_series_v1"
+    barrier = None
     with closing(store._connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         prior_read, prior_tick = clock.read()
@@ -135,10 +160,29 @@ def observe_futures_series(
             and observed_at >= prior_at
         )
 
-    variants = tuple(_variant(row, instrument, series) for row in rows)
+        if capture_barrier:
+            variants = tuple(_variant(row, instrument, series) for row in rows)
+            final_read, final_tick = clock.read()
+            barrier = BarrierMarkers(
+                after_read_tick=observed_tick,
+                before_unlock_tick=final_tick,
+                before_unlock_at=final_read,
+                before_unlock_generation=clock.generation,
+            )
+            qualified = (
+                qualified
+                and clock.status(final_tick).health == "healthy"
+                and clock.generation == generation
+                and final_tick >= observed_tick
+                and barrier.before_unlock_at >= observed_at
+            )
+
+    if not capture_barrier:
+        variants = tuple(_variant(row, instrument, series) for row in rows)
     quality: _ClockQuality = "qualified" if qualified else "clock_unqualified"
     payload = {
-        "version": 1,
+        "version": 2 if barrier else 1,
+        **({"barrier": barrier.model_dump(mode="json")} if barrier else {}),
         "instrument": instrument.model_dump(mode="json"),
         "series": series,
         "observed_at": _STAMP.dump_python(observed_at, mode="json"),

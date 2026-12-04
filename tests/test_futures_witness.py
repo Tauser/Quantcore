@@ -166,3 +166,40 @@ def test_trusted_observation_rejects_certificate_dated_after_the_read(tmp_path: 
     store.write_futures((_oi("2"),), release=lambda: _OBSERVED + timedelta(microseconds=1))
     with pytest.raises(ValueError, match="outside its population or observation"):
         _observe(store, _clock())
+
+
+@pytest.mark.parametrize("jump", (False, True))
+def test_v2_persists_both_markers_under_one_writer_barrier(tmp_path: Path, jump: bool) -> None:
+    from quantcore.market_data.futures_witness_store import SQLiteFuturesWitnessStore
+
+    path = tmp_path / "source.db"
+    store = SQLiteFuturesStore(path)
+    store.write_futures((_oi("2"),), release=lambda: _START)
+    last = _OBSERVED + timedelta(seconds=2 if jump else 0, milliseconds=10)
+    samples = iter((_READ_START, _OBSERVED, last))
+    ticks = iter((1.0, 1.1, 1.11))
+
+    def read_locked() -> datetime:
+        with (
+            closing(sqlite3.connect(path, timeout=0)) as other,
+            pytest.raises(sqlite3.OperationalError, match="locked"),
+        ):
+            other.execute("BEGIN IMMEDIATE")
+        return next(samples)
+
+    clock = ClockMonitor(ClockOptions(), read_locked, lambda: next(ticks))
+    clock.observe(_READ_START, _READ_START, 0.0, 1.0)
+    witness = observe_futures_series(
+        store, instrument=_INSTRUMENT, series=_POPULATION, clock=clock, capture_barrier=True
+    )
+    assert witness.version == 2 and witness.barrier is not None
+    assert witness.observed_at == _OBSERVED and witness.barrier.before_unlock_at == last
+    assert (witness.barrier.after_read_tick, witness.barrier.before_unlock_tick) == (1.1, 1.11)
+    assert witness.clock_quality == ("clock_unqualified" if jump else "qualified")
+    assert witness.barrier.before_unlock_generation == int(jump)
+    receipts = SQLiteFuturesWitnessStore(tmp_path / "receipts.db")
+    assert receipts.save(witness) and receipts.get(witness.sha256) == witness
+    with pytest.raises(ValueError, match="only v2"):
+        FuturesSeriesWitness.model_validate(witness.model_dump() | {"version": 1})
+    with closing(sqlite3.connect(path, timeout=0)) as other:
+        other.execute("BEGIN IMMEDIATE")
