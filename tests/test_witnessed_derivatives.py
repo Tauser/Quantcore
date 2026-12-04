@@ -9,7 +9,8 @@ from test_futures_witness import _START, _clock, _observe, _oi
 from quantcore.domain.futures import FundingRate
 from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
 from quantcore.market_data.futures_witness import observe_futures_series
-from quantcore.market_data.witnessed_derivatives import WitnessedDerivative
+from quantcore.market_data.witness_clock_bounds import WitnessClockBounds
+from quantcore.market_data.witnessed_derivatives import ClockBoundedDerivative, WitnessedDerivative
 
 pytestmark = pytest.mark.synthetic
 
@@ -23,6 +24,15 @@ def test_witnessed_result_reproduces_and_rejects_tampering(tmp_path):
     assert result.feature.result.base_quantity == 2
     assert result.feature.available_at == witness.observed_at
     assert WitnessedDerivative.model_validate_json(result.model_dump_json()) == result
+    bounds = WitnessClockBounds.from_declaration(
+        witness, offset_ms=Decimal("1"), uncertainty_ms=Decimal("2"), drift_bound_ms=Decimal("1")
+    )
+    bounded = ClockBoundedDerivative(calculation=result, bounds=bounds)
+    assert bounded.eligibility == "research_only"
+    assert ClockBoundedDerivative.model_validate_json(bounded.model_dump_json()) == bounded
+    forged_bounds = bounds.model_copy(update={"witness_sha256": "f" * 64})
+    with pytest.raises(ValueError, match="do not match"):
+        ClockBoundedDerivative(calculation=result, bounds=forged_bounds)
     altered = result.feature.result.model_copy(update={"base_quantity": Decimal("9")})
     bad_feature = result.feature.model_copy(update={"result": altered})
     with pytest.raises(ValueError, match="does not reproduce"):

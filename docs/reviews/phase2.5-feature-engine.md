@@ -76,6 +76,33 @@ está incorporada ao corte do resultado, portanto este smoke não libera uso
 confirmatório de decisões em um UTC exato nem valida cortes anteriores.
 O recibo e o snapshot local não demonstram cobertura upstream ou autenticidade.
 
+## Intervalos condicionais de relógio
+
+`WitnessClockBounds` associa ao hash de um testemunho um intervalo declarado
+para o instante observado. Com offset `o`, incerteza `u` e limite de deriva
+`d`, os extremos são `observado + o − u − d` e `observado + o + u + d`,
+arredondados para fora ao microssegundo. Os cálculos usam frações exatas e
+testes com contexto Decimal reduzido. `ClockBoundedDerivative` verifica o
+vínculo e recalcula o resultado, mas permanece `research_only`: as premissas
+de offset, incerteza e deriva são fornecidas pelo chamador e não autenticadas.
+
+Revisão matemática independente, somente por inspeção: se uma barreira impede
+escritas entre dois marcos A e B e seus instantes reais estão nos intervalos
+`[L_A,U_A]` e `[L_B,U_B]`, a visão local só é comprovadamente estável em
+um corte `t` quando `U_A ≤ t < L_B` (a extremidade de desbloqueio é excluída
+por cautela). Para garantir que a leitura já havia
+terminado nesse corte, o primeiro marco deve ser posterior à leitura. Se o
+intervalo for vazio, nenhum corte é comprovado. Ainda não há implementação
+integrada desses marcos, evidência de erro absoluto da referência, limite de
+deriva nem recibo de conclusão do cálculo. O relógio atual também não registra
+uma âncora monotônica comprovadamente pareada ao instante de recepção da sonda.
+Não se pode promover esses limites declarados a disponibilidade UTC exata.
+O cálculo da janela condicional usa extremidade superior exclusiva e retorna
+ausência de janela quando os intervalos se sobrepõem ou apenas se tocam.
+O gate `./.venv/Scripts/python.exe scripts/check.py` passou com 652 testes,
+Ruff, mypy, pip check e validação estática do harness (Python 3.14.4). Os
+novos testes são sintéticos; não há alegação de prova temporal real.
+
 Gate posterior: `./.venv/Scripts/python.exe scripts/check.py` passou com
 588 testes, Ruff, mypy, pip check e validação estática do harness. Revisões de
 fonte identificaram grade UTC incorreta e conflito anterior a uma lacuna;

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from quantcore.domain.futures import FundingRate, OpenInterest
 from quantcore.market_data.binance_futures import FUNDING, OPEN_INTEREST, OPEN_INTEREST_HISTORY
 from quantcore.market_data.futures_witness import FuturesSeriesWitness
+from quantcore.market_data.witness_clock_bounds import WitnessClockBounds
 from quantcore.quantitative.contracts import SeriesId
 from quantcore.quantitative.derivatives_funding import FundingMetrics, funding_metrics
 from quantcore.quantitative.derivatives_oi import OpenInterestMetrics, open_interest_metrics
@@ -96,4 +97,27 @@ class WitnessedDerivative(BaseModel):
     def verify_reproduction(self) -> Self:
         if self.feature != _calculate(self.witness, self.feature.percentile):
             raise ValueError("feature does not reproduce from the witnessed variants")
+        return self
+
+
+class ClockBoundedDerivative(BaseModel):
+    """Bind research results to declared conditional bounds, without certifying them."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    eligibility: Literal["research_only"] = "research_only"
+    calculation: WitnessedDerivative
+    bounds: WitnessClockBounds
+
+    @model_validator(mode="after")
+    def verify_binding(self) -> Self:
+        calculation = WitnessedDerivative.model_validate(self.calculation.model_dump())
+        witness = calculation.witness
+        checked = WitnessClockBounds.from_declaration(
+            witness,
+            offset_ms=self.bounds.offset_ms,
+            uncertainty_ms=self.bounds.uncertainty_ms,
+            drift_bound_ms=self.bounds.drift_bound_ms,
+        )
+        if self.bounds != checked:
+            raise ValueError("clock bounds do not match the calculation witness")
         return self

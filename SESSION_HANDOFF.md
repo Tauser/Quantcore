@@ -28,6 +28,8 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 - OI/funding podem ser recalculados a partir de recibo. Um smoke com relógio
   público preservou um recibo real; incerteza, identidade de origem e vínculo
   com bundles continuam pendentes para uso PIT confirmatório.
+- Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
+  mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
