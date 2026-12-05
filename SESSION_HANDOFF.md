@@ -19,9 +19,14 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 - F2.4 verificada na branch própria. Gate com 486 testes; evidências reais
   e sintéticas e restrições estão na [auditoria integrada](docs/reviews/phase2.4-integrated.md).
   Integração com main pendente.
-- F2.5 em andamento na branch `codex/quantitative-feature-engine`; consulte
+- F2.5 verificada na branch `codex/quantitative-feature-engine`; consulte
   o [checkpoint](docs/reviews/phase2.5-feature-engine.md) para realizações e
-  pendências. Não avançar à F3 antes do gate integrado.
+  pendências. O [relatório integrado da F2](docs/reviews/phase2-integrated.md)
+  foi aprovado com 772 testes. Próximo: integrar F1.5–F2.5 na `main` e iniciar a F3.1.
+- Em 2026-12-05 o Product Owner aceitou a falta de prova UTC USD-M como
+  limitação ([ADR 0008](docs/adr/0008-limitacao-utc-usdm.md)). USD-M segue
+  `research_only` com bloqueio confirmatório em código; a prova RFC 3161
+  (`utc_timestamp.py`, `utc_window.py`, não commitados) ficou opcional.
 - Uma corrida no certificado USD-M impede comprovar visibilidade histórica
   por seu timestamp isolado; afeta o consumo confirmatório PIT e as evidências
   históricas da F2.4. [Achado](docs/reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)

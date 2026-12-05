@@ -16,16 +16,19 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Qualificar fonte UTC verificável e vincular prova dos
-  marcos à leitura para resolver a pendência confirmatória.
-  **Demais ações** Prosseguir as demais famílias do DAG, ampliar reprodução com recibos
-  e resolver a disponibilidade causal UTC USD-M antes do gate integrado.
+- **Decisão 2026-12-05** O Product Owner aceitou a ausência de prova UTC
+  USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
+  O bloqueio confirmatório em código permanece e não impede o gate F2.
+- **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
+- **Próxima ação** Integrar as branches F1.5–F2.5 na `main` e então iniciar a F3.1.
+  **Histórico da ação anterior** Qualificar fonte UTC verificável ficou
+  opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
   As leituras confirmatórias USD-M estão bloqueadas por padrão. Long/short e liquidações foram
   reproduzidos em sete bundles a partir de recibos reais.
   A qualificação UTC e a identidade da origem seguem pendentes.
   [Checkpoint](../reviews/phase2.5-feature-engine.md)
-- **Bloqueio PIT USD-M** Auditoria reproduziu publicação de certificado após
+- **Limitação PIT USD-M (aceita, ADR 0008)** Auditoria reproduziu publicação de certificado após
   o timestamp que ele registra. Não usar replays históricos desse certificado
   como prova de visibilidade até uma solução e validação causal; também afeta
   as evidências históricas da F2.4. [Achado](../reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)
@@ -79,5 +82,5 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
 | 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
 | 02.4 | verified (PIT histórico sob revisão) | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Corrida do certificado USD-M sob revisão; integração com main pendente |
-| 02.5 | in_progress | `codex/quantitative-feature-engine` | [Checkpoint](../reviews/phase2.5-feature-engine.md) | Integração de famílias, fontes PIT e gate integrado F2 pendentes |
+| 02.5 | verified (USD-M `research_only`, ADR 0008) | `codex/quantitative-feature-engine` | [Checkpoint](../reviews/phase2.5-feature-engine.md) · [Relatório F2](../reviews/phase2-integrated.md) | Integração com main pendente; PIT USD-M aceito como limitação (ADR 0008) |
 | 03.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

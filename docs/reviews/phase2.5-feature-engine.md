@@ -377,3 +377,11 @@ prospectiva ainda não integrada ou aprovada como fonte.
 
 Gate `.venv/Scripts/python.exe scripts/check.py` passou com 732 testes,
 Ruff, mypy em 81 arquivos, pip check e validação estática do harness.
+
+### Decisão sobre a visibilidade UTC USD-M
+
+Em 2026-12-05 o Product Owner aceitou a ausência de prova UTC de visibilidade
+histórica como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
+O bloqueio confirmatório em código permanece, os resultados USD-M seguem
+`research_only` e a alternativa RFC 3161 ficou como item opcional fora do
+gate. O fechamento da fase está no [relatório integrado da F2](phase2-integrated.md).
