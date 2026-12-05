@@ -2,16 +2,21 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
-from test_futures_witness import _INSTRUMENT, _OBSERVED, _START, _clock, _oi
+from test_futures_witness import _INSTRUMENT, _OBSERVED, _READ_START, _START, _clock, _oi
 
 from quantcore.domain.futures import FuturesObservation, LongShortRatio, MetricPeriod
 from quantcore.market_data.binance_futures import RATIOS
+from quantcore.market_data.clock import ClockMonitor, ClockOptions
 from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
 from quantcore.market_data.futures_witness import observe_futures_series
 from quantcore.market_data.futures_witness_store import SQLiteFuturesWitnessStore
 from quantcore.market_data.witnessed_ratio import WitnessedRatio
+from quantcore.quantitative.feature_bundle import FeatureBundle, FeatureBundleEntry
+from quantcore.quantitative.feature_bundle_store import SQLiteFeatureBundleStore
+from quantcore.quantitative.feature_derivative_result import ResearchDerivativeFeatureResult
 
 pytestmark = pytest.mark.synthetic
 _PERCENTILE = Decimal(50)
@@ -143,3 +148,59 @@ def test_witness_cutoff_allows_exact_boundary_and_rejects_later_evidence(tmp_pat
         observe_futures_series(
             source, instrument=_INSTRUMENT, series=series, clock=_clock(observed=earlier)
         )
+
+
+def test_ratio_bundle_persists_and_replays_the_receipt(tmp_path: Path) -> None:
+    source = SQLiteFuturesStore(tmp_path / "source.sqlite")
+    source.write_futures((_ratio("1", 1), _ratio("3", 2)), release=lambda: _OBSERVED)
+    wall = iter((_READ_START, _OBSERVED, _OBSERVED + timedelta(milliseconds=10)))
+    ticks = iter((1.0, 1.1, 1.11))
+    clock = ClockMonitor(ClockOptions(), lambda: next(wall), lambda: next(ticks))
+    clock.observe(_READ_START, _READ_START, 0.0, 1.0)
+    witness = observe_futures_series(
+        source,
+        instrument=_INSTRUMENT,
+        series="long_short:global_accounts:5m",
+        clock=clock,
+        capture_barrier=True,
+    )
+    calculation = WitnessedRatio.calculate(witness, percentile=Decimal("87.5"))
+    entry = calculation.bundle_entry()
+    assert entry.receipt is not None and entry.receipt.eligibility == "research_only"
+    assert isinstance(entry.result, ResearchDerivativeFeatureResult)
+    assert entry.result.eligibility == "research_only"
+    assert entry.result.series.dataset == witness.series
+    assert entry.result.percentile == Decimal("87.5")
+    assert entry.result.window_end is None
+
+    bundle = FeatureBundle.build(as_of=witness.observed_at, entries=(entry,))
+    bundles = SQLiteFeatureBundleStore(tmp_path / "bundles.sqlite")
+    assert bundles.save(bundle)
+    restored = bundles.get(bundle.identity)
+    assert restored is not None and restored == bundle
+    receipts = SQLiteFuturesWitnessStore(tmp_path / "receipts.sqlite")
+    with pytest.raises(ValueError, match="referenced witness was not found"):
+        WitnessedRatio.reproduce_entry(restored.entries[0], receipts)
+    assert receipts.save(witness)
+    assert WitnessedRatio.reproduce_entry(restored.entries[0], receipts) == calculation
+
+    with pytest.raises(ValueError, match="require a witness receipt"):
+        FeatureBundleEntry(timeframe=None, result=entry.result)
+    with pytest.raises(ValueError, match="require an absent timeframe"):
+        FeatureBundleEntry(timeframe="5m", receipt=entry.receipt, result=entry.result)
+    with pytest.raises(ValueError, match="research_only"):
+        FeatureBundleEntry.model_validate(
+            entry.model_dump()
+            | {"receipt": entry.receipt.model_dump() | {"eligibility": "confirmatory"}}
+        )
+    feature = entry.result
+    forged = entry.model_copy(
+        update={"result": feature.model_copy(update={"percentile": Decimal(1)})}
+    )
+    with pytest.raises(ValueError, match="does not reproduce"):
+        WitnessedRatio.reproduce_entry(forged, receipts)
+    relabeled = feature.model_copy(
+        update={"instrument": feature.instrument.model_copy(update={"margin_asset": "USDC"})}
+    )
+    with pytest.raises(ValueError, match="instrument does not match"):
+        WitnessedRatio.reproduce_entry(entry.model_copy(update={"result": relabeled}), receipts)

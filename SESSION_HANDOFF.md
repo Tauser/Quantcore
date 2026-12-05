@@ -32,7 +32,7 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 - O catálogo executa estatísticas, normalizações, indicadores, trades e
   OI/funding pelos adaptadores documentados. O book e os trades estão alinhados
   no DAG. Long/short e liquidações têm replay de pesquisa com recibos; faltam
-  smoke com recibos reais e integração aos bundles. [Motor de features](docs/FEATURE_ENGINE.md)
+  sete bundles foram reproduzidos com recibos reais. O gate integrado segue pendente. [Motor de features](docs/FEATURE_ENGINE.md)
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.

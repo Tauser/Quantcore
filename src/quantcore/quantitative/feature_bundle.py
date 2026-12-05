@@ -12,19 +12,26 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator,
 from quantcore.domain.futures import PerpetualInstrument
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.quantitative.contracts import MetricResult, SeriesId
-from quantcore.quantitative.feature_derivative_result import DerivativeFeatureResult
+from quantcore.quantitative.feature_derivative_result import (
+    DerivativeFeatureResult,
+    ResearchDerivativeFeatureResult,
+)
 from quantcore.quantitative.feature_engine import FeatureSnapshot
 from quantcore.quantitative.feature_timeframes import Timeframe, _step, candle_window
 from quantcore.quantitative.indicators import IndicatorResult
 
 _TIMESTAMP = TypeAdapter[datetime](UTCTimestamp)
-type _Feature = MetricResult | IndicatorResult | DerivativeFeatureResult
+type _Feature = (
+    MetricResult | IndicatorResult | DerivativeFeatureResult | ResearchDerivativeFeatureResult
+)
 
 
 class DerivativeReceiptReference(BaseModel):
     """Identity for independent replay against a USD-M witness store."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+    model_config = ConfigDict(
+        frozen=True, extra="forbid", strict=True, revalidate_instances="always"
+    )
     witness_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     eligibility: Literal["research_only"] = "research_only"
 
@@ -37,13 +44,20 @@ class FeatureBundleEntry(BaseModel):
     receipt: DerivativeReceiptReference | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
-    result: FeatureSnapshot | IndicatorResult | DerivativeFeatureResult
+    result: (
+        FeatureSnapshot
+        | IndicatorResult
+        | DerivativeFeatureResult
+        | ResearchDerivativeFeatureResult
+    )
 
     @model_validator(mode="after")
     def consistent_timeframe(self) -> Self:
-        if isinstance(self.result, DerivativeFeatureResult):
+        if isinstance(self.result, (DerivativeFeatureResult, ResearchDerivativeFeatureResult)):
             if self.timeframe is not None:
                 raise ValueError("derivatives bundle entries require an absent timeframe")
+            if isinstance(self.result, ResearchDerivativeFeatureResult) and self.receipt is None:
+                raise ValueError("research derivatives bundle entries require a witness receipt")
         elif self.receipt is not None:
             raise ValueError("only derivatives entries can reference a USD-M witness")
         elif self.timeframe is None:
@@ -90,13 +104,15 @@ def _identity(as_of: datetime, entries: tuple[FeatureBundleEntry, ...]) -> str:
 
 
 def _feature_key(feature: _Feature, entry: FeatureBundleEntry) -> tuple[object, ...]:
-    if isinstance(feature, DerivativeFeatureResult):
+    if isinstance(feature, (DerivativeFeatureResult, ResearchDerivativeFeatureResult)):
         return (
             "derivative",
             feature.metric_id,
             feature.metric_version,
             feature.series,
             feature.percentile,
+            feature.window_start,
+            feature.window_end,
         )
     common = (entry.result.series, entry.timeframe, feature.window_start, feature.window_end)
     if isinstance(feature, MetricResult):
@@ -118,8 +134,8 @@ class FeatureBundle(BaseModel):
     eligibility. Indicator results do not carry cadence, so their timeframe is
     supplied by the caller and the same result cannot carry multiple labels.
     Fixed-step metric results must follow the timeframe's UTC calendar.
-    Calendar-month metric windows are unsupported. Native derivative results
-    retain their stated availability and use no candle timeframe or window.
+    Calendar-month metric windows are unsupported. Native derivatives use no
+    candle timeframe. Sampled liquidation results retain their observed windows.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
@@ -155,8 +171,8 @@ class FeatureBundle(BaseModel):
                 raise ValueError("bundle entries must share the venue, market and instrument")
             if result.as_of != self.as_of:
                 raise ValueError("bundle entries must use the same cutoff")
-            if isinstance(result, DerivativeFeatureResult):
-                if result.available_at > self.as_of:
+            if isinstance(result, (DerivativeFeatureResult, ResearchDerivativeFeatureResult)):
+                if result.available_at is not None and result.available_at > self.as_of:
                     raise ValueError("derivatives bundle entry availability exceeds the cutoff")
                 if derivative_instrument is not None and result.instrument != derivative_instrument:
                     raise ValueError(
@@ -188,7 +204,9 @@ class FeatureBundle(BaseModel):
                     raise ValueError("the same indicator result has conflicting timeframe labels")
 
             for feature in entry.features:
-                if not isinstance(feature, DerivativeFeatureResult) and (
+                if not isinstance(
+                    feature, (DerivativeFeatureResult, ResearchDerivativeFeatureResult)
+                ) and (
                     feature.as_of != self.as_of
                     or feature.window_end != result.window_end
                     or feature.window_start >= feature.window_end

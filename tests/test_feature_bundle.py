@@ -313,6 +313,18 @@ def test_bundle_preserves_windowless_derivatives_and_future_announcement() -> No
             assert envelope.result.effective_at > restored.as_of
 
 
+def test_legacy_bundle_preserves_v1_identity_and_optional_receipt() -> None:
+    entries = (
+        FeatureBundleEntry(timeframe=None, result=_derivative(_OPEN_INTEREST)),
+        FeatureBundleEntry(timeframe="1m", result=_snapshot(_USD_M_SERIES)),
+    )
+    bundle = FeatureBundle.build(as_of=_CUTOFF, entries=entries)
+    assert bundle.version == "1"
+    assert bundle.identity == "5b22f8131f0720d211ec0b7184caa5f61d2b3d4ae9e374e102b919953b84ff13"
+    assert all("receipt" not in entry.model_dump() for entry in bundle.entries)
+    assert FeatureBundle.model_validate_json(bundle.model_dump_json()) == bundle
+
+
 def test_bundle_requires_explicit_null_timeframe_only_for_derivatives() -> None:
     derivative = _derivative(_OPEN_INTEREST)
     with pytest.raises(ValueError, match="require an absent timeframe"):

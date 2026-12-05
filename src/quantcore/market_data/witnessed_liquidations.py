@@ -12,6 +12,8 @@ from quantcore.quantitative.derivatives_liquidations import (
     ObservedLiquidations,
     observed_liquidations,
 )
+from quantcore.quantitative.feature_bundle import DerivativeReceiptReference, FeatureBundleEntry
+from quantcore.quantitative.feature_derivative_result import ResearchDerivativeFeatureResult
 from quantcore.quantitative.feature_registry import FEATURE_REGISTRY, FeatureDefinition, FeatureKey
 
 _FEATURE: FeatureKey = ("derivatives.liquidations", "1")
@@ -71,6 +73,31 @@ class WitnessedLiquidations(BaseModel):
 
         (feature,) = FEATURE_REGISTRY.evaluate((selected,), compute)
         return cls(witness=witness, feature=feature)
+
+    def bundle_entry(self) -> FeatureBundleEntry:
+        checked = type(self).model_validate(self.model_dump())
+        return FeatureBundleEntry(
+            timeframe=None,
+            receipt=DerivativeReceiptReference(witness_sha256=checked.witness.sha256),
+            result=ResearchDerivativeFeatureResult.build(
+                instrument=checked.witness.instrument, result=checked.feature
+            ),
+        )
+
+    @classmethod
+    def reproduce_entry(cls, entry: FeatureBundleEntry, store: SQLiteFuturesWitnessStore) -> Self:
+        checked = FeatureBundleEntry.model_validate(entry.model_dump())
+        feature = checked.result
+        if (
+            checked.receipt is None
+            or not isinstance(feature, ResearchDerivativeFeatureResult)
+            or not isinstance(feature.result, ObservedLiquidations)
+        ):
+            raise ValueError("liquidation replay requires a referenced liquidation result")
+        replay = cls.reproduce(checked.receipt.witness_sha256, feature=feature.result, store=store)
+        if replay.witness.instrument != feature.instrument:
+            raise ValueError("liquidation entry instrument does not match the witness")
+        return replay
 
     @classmethod
     def reproduce(

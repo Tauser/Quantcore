@@ -1,4 +1,4 @@
-"""Versioned wrappers for native open interest and funding results."""
+"""Versioned envelopes for native derivatives results."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -6,16 +6,19 @@ from typing import Annotated, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from quantcore.domain.futures import MetricPeriod, PerpetualInstrument
+from quantcore.domain.futures import LongShortRatio, MetricPeriod, PerpetualInstrument
 from quantcore.domain.ohlcv import ExactDecimal
 from quantcore.quantitative.contracts import SeriesId
 from quantcore.quantitative.derivatives_funding import FundingMetrics
+from quantcore.quantitative.derivatives_liquidations import ObservedLiquidations
 from quantcore.quantitative.derivatives_oi import OpenInterestMetrics
+from quantcore.quantitative.derivatives_ratios import RatioMetrics
 from quantcore.quantitative.derivatives_registry import REGISTRY
 
 type DerivativeMetrics = OpenInterestMetrics | FundingMetrics
 type DerivativeMetricId = Literal["open_interest", "funding"]
 _PERIODS = get_args(MetricPeriod)
+_RATIO_POPULATIONS = get_args(LongShortRatio.model_fields["population"].annotation)
 
 
 def _metric_id(result: DerivativeMetrics) -> DerivativeMetricId:
@@ -131,4 +134,131 @@ class DerivativeFeatureResult(BaseModel):
             raise ValueError("derivatives result requires one evidence reference per observation")
         if count != len(set(result.references)):
             raise ValueError("derivatives result evidence references must be unique")
+        return self
+
+
+type ResearchDerivativeMetrics = RatioMetrics | ObservedLiquidations
+type ResearchDerivativeMetricId = Literal["long_short", "liquidations"]
+
+
+def _research_series(
+    instrument: PerpetualInstrument, result: ResearchDerivativeMetrics
+) -> tuple[ResearchDerivativeMetricId, SeriesId]:
+    metric: ResearchDerivativeMetricId
+    if isinstance(result, RatioMetrics):
+        metric = "long_short"
+        source, dataset, unit = (
+            "futures_series_v1",
+            f"long_short:{result.population}:{result.period}",
+            "1",
+        )
+    else:
+        metric = "liquidations"
+        source, dataset, unit = "futures_liquidations_v1", "liquidation", instrument.base_asset
+    return metric, SeriesId(
+        venue=instrument.venue,
+        market=instrument.market,
+        instrument=instrument.symbol,
+        source=source,
+        dataset=dataset,
+        version="1",
+        unit=unit,
+    )
+
+
+class ResearchDerivativeFeatureResult(BaseModel):
+    """Record a witnessed ratio population or sampled liquidation window."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        strict=True,
+        hide_input_in_errors=True,
+        revalidate_instances="always",
+    )
+    version: Literal["1"] = "1"
+    eligibility: Literal["research_only"] = "research_only"
+    metric_id: ResearchDerivativeMetricId
+    metric_version: str
+    series: SeriesId
+    instrument: PerpetualInstrument
+    percentile: Annotated[ExactDecimal, Field(ge=0, le=100)] | None = None
+    result: ResearchDerivativeMetrics
+
+    @classmethod
+    def build(
+        cls,
+        *,
+        instrument: PerpetualInstrument,
+        result: ResearchDerivativeMetrics,
+        percentile: Decimal | None = None,
+    ) -> Self:
+        metric, series = _research_series(instrument, result)
+        return cls(
+            metric_id=metric,
+            metric_version=REGISTRY[metric].version,
+            series=series,
+            instrument=instrument,
+            percentile=percentile,
+            result=result,
+        )
+
+    @property
+    def as_of(self) -> datetime:
+        return self.result.as_of
+
+    @property
+    def available_at(self) -> datetime | None:
+        return self.result.available_at
+
+    @property
+    def window_start(self) -> datetime | None:
+        return self.result.start if isinstance(self.result, ObservedLiquidations) else None
+
+    @property
+    def window_end(self) -> datetime | None:
+        return self.result.end if isinstance(self.result, ObservedLiquidations) else None
+
+    @property
+    def references(self) -> tuple[str, ...]:
+        return self.result.references
+
+    @field_validator("result")
+    @classmethod
+    def revalidate_result(cls, value: ResearchDerivativeMetrics) -> ResearchDerivativeMetrics:
+        return type(value).model_validate(value.model_dump())
+
+    @model_validator(mode="after")
+    def consistent(self) -> Self:
+        result = self.result
+        metric, series = _research_series(self.instrument, result)
+        if self.instrument.schema_version != 1 or result.instrument != self.instrument.symbol:
+            raise ValueError("research derivatives result does not match its instrument")
+        if self.metric_id != metric or self.metric_version != REGISTRY[metric].version:
+            raise ValueError("research derivatives result does not match its method version")
+        if self.series != series:
+            raise ValueError("research derivatives result does not match its witnessed series")
+        if (
+            result.count < 0
+            or result.count != len(result.references)
+            or any(not reference.strip() for reference in result.references)
+        ):
+            raise ValueError("research derivatives result requires one reference per observation")
+        expected_availability = self.as_of if result.count else None
+        if result.available_at != expected_availability:
+            raise ValueError("research derivatives availability must match its witness cutoff")
+        if isinstance(result, RatioMetrics):
+            if self.percentile is None:
+                raise ValueError("long/short results require a percentile parameter")
+            if result.population not in _RATIO_POPULATIONS or result.period not in _PERIODS:
+                raise ValueError("unsupported long/short population or period")
+            if not result.count or result.event_at > self.as_of:
+                raise ValueError("long/short results require observations by the cutoff")
+            if result.count != len(set(result.references)):
+                raise ValueError("long/short evidence references must be unique")
+        else:
+            if self.percentile is not None:
+                raise ValueError("liquidation windows use fixed percentiles")
+            if not result.start < result.end <= self.as_of:
+                raise ValueError("a closed liquidation window must precede the cutoff")
         return self

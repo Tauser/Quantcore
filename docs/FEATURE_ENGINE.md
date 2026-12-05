@@ -91,3 +91,8 @@ vazia produz delta ausente. A comparação é descritiva.
 `WitnessedRatio` e `WitnessedLiquidations` recalculam as populações a partir
 de um recibo persistido. O resultado é elegível para pesquisa. A cobertura das
 liquidações é amostral e uma janela vazia mantém valores ausentes.
+
+Os resultados de `WitnessedRatio` e `WitnessedLiquidations` podem ser
+incluídos em bundles com `bundle_entry()` e revalidados a partir do banco
+de recibos por `reproduce_entry()`. A referência e a elegibilidade de
+pesquisa acompanham a entrada.

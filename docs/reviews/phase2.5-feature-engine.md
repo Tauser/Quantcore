@@ -288,3 +288,22 @@ Ambos os resultados são restritos a pesquisa. O teste desta integração utiliz
 fixtures sintéticas. Falta smoke com recibos reais destas populações e vínculo
 ao bundle. O gate completo passou com 692 testes, Ruff, mypy, pip check e
 validação estática dos 19 perfis e oito skills.
+
+### Replay real e bundles de populações
+
+O smoke `scripts/smoke_witness_populations.py` observou cópias congeladas de
+duas fontes USD-M e persistiu sete recibos para pesquisa. Reproduziu 144
+ratios em seis séries de BTCUSDT e ETHUSDT, com média e mediana conferidas, e
+duas liquidações amostrais de BTCUSDT com 0,569 BTC e nocional estimado de
+32.764,7612 USDT. A amostra ETH não continha liquidações. O relógio público
+registrou offset estimado +150,814 ms e incerteza 297,642 ms. O relatório local
+tem SHA-256 `086e5a18c6beedacbc07dc0e61e6dc9f9a35e4e4dd076a655ed7e26358042b9d`.
+Os sete bundles foram persistidos em
+`.artifacts/audit-2.5/witness-populations/bundles.sqlite` e reproduzidos
+com seus recibos. O resultado descreve a leitura atual das cópias, sem
+qualificar a disponibilidade histórica ou a identidade física da origem.
+
+O gate completo `.venv/Scripts/python.exe scripts/check.py` passou com
+696 testes, Ruff, mypy em 77 fontes, pip check e validação estática dos
+19 perfis e oito skills. A F2.5 segue em andamento. Permanecem a solução
+causal para dados USD-M, integração das demais famílias e o gate integrado F2.

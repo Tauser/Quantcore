@@ -11,7 +11,8 @@ from quantcore.market_data.binance_futures import RATIOS
 from quantcore.market_data.futures_witness import FuturesSeriesWitness
 from quantcore.market_data.futures_witness_store import SQLiteFuturesWitnessStore
 from quantcore.quantitative.derivatives_ratios import RatioMetrics, ratio_metrics
-from quantcore.quantitative.feature_bundle import DerivativeReceiptReference
+from quantcore.quantitative.feature_bundle import DerivativeReceiptReference, FeatureBundleEntry
+from quantcore.quantitative.feature_derivative_result import ResearchDerivativeFeatureResult
 from quantcore.quantitative.feature_registry import FEATURE_REGISTRY, FeatureDefinition, FeatureKey
 
 _KEY = ("derivatives.long_short", "1")
@@ -78,6 +79,33 @@ class WitnessedRatio(BaseModel):
     def receipt(self) -> DerivativeReceiptReference:
         checked = type(self).model_validate(self.model_dump())
         return DerivativeReceiptReference(witness_sha256=checked.witness.sha256)
+
+    def bundle_entry(self) -> FeatureBundleEntry:
+        return FeatureBundleEntry(
+            timeframe=None,
+            receipt=self.receipt(),
+            result=ResearchDerivativeFeatureResult.build(
+                instrument=self.witness.instrument, percentile=self.percentile, result=self.result
+            ),
+        )
+
+    @classmethod
+    def reproduce_entry(cls, entry: FeatureBundleEntry, store: SQLiteFuturesWitnessStore) -> Self:
+        checked = FeatureBundleEntry.model_validate(entry.model_dump())
+        feature = checked.result
+        if (
+            checked.receipt is None
+            or not isinstance(feature, ResearchDerivativeFeatureResult)
+            or not isinstance(feature.result, RatioMetrics)
+            or feature.percentile is None
+        ):
+            raise ValueError("long/short replay requires a referenced long/short result")
+        replay = cls.reproduce(
+            checked.receipt, store, percentile=feature.percentile, result=feature.result
+        )
+        if replay.witness.instrument != feature.instrument:
+            raise ValueError("long/short entry instrument does not match the witness")
+        return replay
 
     @classmethod
     def reproduce(

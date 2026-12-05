@@ -12,6 +12,8 @@ from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
 from quantcore.market_data.futures_witness import FuturesSeriesWitness, observe_futures_series
 from quantcore.market_data.futures_witness_store import SQLiteFuturesWitnessStore
 from quantcore.market_data.witnessed_liquidations import WitnessedLiquidations
+from quantcore.quantitative.feature_bundle import FeatureBundle
+from quantcore.quantitative.feature_derivative_result import ResearchDerivativeFeatureResult
 
 pytestmark = pytest.mark.synthetic
 _END = _START + timedelta(seconds=3)
@@ -101,6 +103,63 @@ def test_replay_checks_stored_witness_and_result_content(tmp_path: Path) -> None
     changed = result.feature.model_copy(update={"estimated_quote_notional": Decimal("25")})
     with pytest.raises(ValueError, match="does not reproduce"):
         WitnessedLiquidations.reproduce(witness.sha256, feature=changed, store=store)
+
+
+def test_bundle_preserves_sampled_windows_and_reproduces_empty_window(tmp_path: Path) -> None:
+    source = SQLiteFuturesStore(tmp_path / "source.sqlite")
+    witness = _witness(source, _row(1))
+    populated = WitnessedLiquidations.calculate(witness, start=_START, end=_END)
+    silent = WitnessedLiquidations.calculate(witness, start=_END, end=_OBSERVED)
+    populated_entry, silent_entry = populated.bundle_entry(), silent.bundle_entry()
+    bundle = FeatureBundle.build(as_of=_OBSERVED, entries=(populated_entry, silent_entry))
+    restored = FeatureBundle.model_validate_json(bundle.model_dump_json())
+    assert restored == bundle
+    assert isinstance(silent_entry.result, ResearchDerivativeFeatureResult)
+    assert silent_entry.result.window_start == _END
+    assert silent_entry.result.window_end == _OBSERVED
+    assert silent_entry.result.available_at is None
+    assert silent_entry.result.references == ()
+    assert tuple(row.reference for row in bundle.references) == populated.feature.references
+
+    receipts = SQLiteFuturesWitnessStore(tmp_path / "receipts.sqlite")
+    assert receipts.save(witness)
+    assert tuple(
+        WitnessedLiquidations.reproduce_entry(entry, receipts) for entry in restored.entries
+    ) == (populated, silent)
+    with pytest.raises(ValueError, match="duplicate bundle feature"):
+        FeatureBundle.build(as_of=_OBSERVED, entries=(populated_entry, populated_entry))
+    with pytest.raises(ValueError, match="same cutoff"):
+        FeatureBundle.build(as_of=_OBSERVED - timedelta(microseconds=1), entries=(silent_entry,))
+    assert isinstance(populated_entry.result, ResearchDerivativeFeatureResult)
+    forged = populated_entry.result.model_copy(
+        update={
+            "result": populated.feature.model_copy(update={"estimated_quote_notional": Decimal(0)})
+        }
+    )
+    with pytest.raises(ValueError, match="does not reproduce"):
+        WitnessedLiquidations.reproduce_entry(
+            populated_entry.model_copy(update={"result": forged}), receipts
+        )
+
+
+def test_bundle_replays_distinct_liquidation_snapshots_with_shared_timestamp(
+    tmp_path: Path,
+) -> None:
+    source = SQLiteFuturesStore(tmp_path / "source.sqlite")
+    first = _row(1)
+    assert isinstance(first.data, Liquidation)
+    second = first.model_copy(
+        update={"data": first.data.model_copy(update={"average_price": Decimal(13)})}
+    )
+    witness = _witness(source, first, second)
+    result = WitnessedLiquidations.calculate(witness, start=_START, end=_END)
+    bundle = FeatureBundle.build(as_of=_OBSERVED, entries=(result.bundle_entry(),))
+    assert result.feature.count == 2
+    assert len(bundle.references) == 1
+    assert result.feature.estimated_quote_notional == Decimal(50)
+    receipts = SQLiteFuturesWitnessStore(tmp_path / "receipts.sqlite")
+    assert receipts.save(witness)
+    assert WitnessedLiquidations.reproduce_entry(bundle.entries[0], receipts) == result
 
 
 def test_rejects_wrong_source_population_and_clock(tmp_path: Path) -> None:
