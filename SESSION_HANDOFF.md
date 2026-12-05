@@ -33,6 +33,8 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   OI/funding pelos adaptadores documentados. O book e os trades estão alinhados
   no DAG. Long/short e liquidações têm replay de pesquisa com recibos; faltam
   sete bundles foram reproduzidos com recibos reais. O gate integrado segue pendente. [Motor de features](docs/FEATURE_ENGINE.md)
+- Cortes lógicos persistidos e capturas conjuntas preservam visões locais
+  para pesquisa. A prova UTC dos certificados permanece pendente.
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.

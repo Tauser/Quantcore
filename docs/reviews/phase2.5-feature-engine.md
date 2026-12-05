@@ -307,3 +307,24 @@ O gate completo `.venv/Scripts/python.exe scripts/check.py` passou com
 696 testes, Ruff, mypy em 77 fontes, pip check e validação estática dos
 19 perfis e oito skills. A F2.5 segue em andamento. Permanecem a solução
 causal para dados USD-M, integração das demais famílias e o gate integrado F2.
+
+### Cortes lógicos e captura conjunta
+
+`SQLiteFuturesLogicalCutStore` grava uma visão local imutável e sequenciada
+em transação com exclusão de escritores. A reprodução exige linhagem,
+sequência e digest. Um smoke em cópia do snapshot de ratios BTCUSDT
+global_accounts 5m, SHA-256
+`f34fa65a397942262ad49eda4f751176ea1dece40c95cdf4bc5094315fbaedd1`,
+reproduziu 24 variantes no corte lógico 1, digest
+`4725ca294419360645948cfadc7cbac40eee3763bdc57f90a1738a4f95b5f1ff`.
+A captura materializa a população integral sob bloqueio de escrita. A sequência
+ordena capturas, e o recibo se restringe à visão local no instante da captura.
+
+`observe_futures_populations` captura várias populações com o mesmo relógio,
+barreira e transação. Testes sintéticos verificaram escritor concorrente,
+salto de relógio, séries duplicadas e adulteração. Ambas as interfaces
+permanecem `research_only`. Elas não corrigem a corrida de publicação dos
+certificados anteriores nem comprovam UTC, cobertura ou origem física.
+
+Gate `.venv/Scripts/python.exe scripts/check.py` aprovado com 710 testes,
+Ruff, mypy em 79 arquivos, pip check e validação estática de perfis e skills.
