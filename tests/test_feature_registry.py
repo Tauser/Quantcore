@@ -83,6 +83,8 @@ def test_source_specific_metadata_is_preserved_without_filling_gaps() -> None:
         elif definition.source == "orderflow" or definition.id in (
             "derivatives.open_interest",
             "derivatives.funding",
+            "derivatives.long_short",
+            "derivatives.liquidations",
         ):
             assert definition.dependencies == ()
         else:

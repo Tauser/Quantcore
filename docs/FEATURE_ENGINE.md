@@ -87,3 +87,7 @@ intervalo entre as duas recepções de book, incluindo a primeira e excluindo
 a última. O resultado conserva o desequilíbrio de fluxo do book (OFI),
 o delta dos negócios, a revisão e a cobertura. Uma população observada
 vazia produz delta ausente. A comparação é descritiva.
+
+`WitnessedRatio` e `WitnessedLiquidations` recalculam as populações a partir
+de um recibo persistido. O resultado é elegível para pesquisa. A cobertura das
+liquidações é amostral e uma janela vazia mantém valores ausentes.

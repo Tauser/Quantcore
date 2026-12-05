@@ -1,6 +1,6 @@
 # Estado da execução — QUANT CORE
 
-Atualizado em 2026-12-04 (America/Sao_Paulo).
+Atualizado em 2026-12-05 (America/Sao_Paulo).
 
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
@@ -16,11 +16,9 @@ Atualizado em 2026-12-04 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Integrar long/short e liquidações observadas ao executor
-  versionado da F2.5, preservando população, cobertura e limites do recibo.
-  A integração do book e trades conferiu 374 pares adjacentes em Spot e USD-M.
-  O benchmark multiativo conferiu isolamento entre BTC e ETH em dois cortes.
-  O uso confirmatório USD-M segue condicionado à qualificação do relógio e da origem.
+- **Próxima ação** Validar long/short e liquidações com recibos reais e
+  integrá-los aos bundles. Prosseguir as demais famílias e o gate integrado.
+  A qualificação UTC e a identidade da origem seguem pendentes.
   [Checkpoint](../reviews/phase2.5-feature-engine.md)
 - **Bloqueio PIT USD-M** Auditoria reproduziu publicação de certificado após
   o timestamp que ele registra. Não usar replays históricos desse certificado

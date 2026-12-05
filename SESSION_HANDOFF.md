@@ -1,6 +1,6 @@
 # QUANT CORE — handoff
 
-Atualizado em 2026-12-04 (America/Sao_Paulo).
+Atualizado em 2026-12-05 (America/Sao_Paulo).
 
 - Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
   sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
@@ -31,7 +31,8 @@ Atualizado em 2026-12-04 (America/Sao_Paulo).
   e identidade da origem continuam pendentes para uso PIT confirmatório.
 - O catálogo executa estatísticas, normalizações, indicadores, trades e
   OI/funding pelos adaptadores documentados. O book e os trades estão alinhados
-  no DAG. A próxima integração abrange long/short e liquidações observadas. [Motor de features](docs/FEATURE_ENGINE.md)
+  no DAG. Long/short e liquidações têm replay de pesquisa com recibos; faltam
+  smoke com recibos reais e integração aos bundles. [Motor de features](docs/FEATURE_ENGINE.md)
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.

@@ -277,3 +277,14 @@ processo completo.
 O gate completo via `.venv/Scripts/python.exe scripts/check.py` passou com
 683 testes, Ruff, formato, mypy em 75 arquivos, pip check e validação estática
 dos 19 perfis e oito skills. O aceite integrado da F2 segue em aberto.
+
+### Long/short e liquidações vinculados a recibos
+
+As features versionadas long/short e liquidações podem ser recalculadas a partir
+de recibos persistidos. As populações, fontes e cronologia são verificadas no
+replay. Liquidações preservam cobertura amostral, e janelas sem eventos em um
+recibo não vazio mantêm métricas ausentes. Recibos vazios são rejeitados.
+Ambos os resultados são restritos a pesquisa. O teste desta integração utilizou
+fixtures sintéticas. Falta smoke com recibos reais destas populações e vínculo
+ao bundle. O gate completo passou com 692 testes, Ruff, mypy, pip check e
+validação estática dos 19 perfis e oito skills.
