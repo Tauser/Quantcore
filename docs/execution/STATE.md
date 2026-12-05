@@ -12,13 +12,18 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 - **Integração F1.5–F2.5** Concluída em 2026-12-05 pelos PRs #2 a #7. A `main`
   está em `4fede53` no origin e o gate na `main` passou com 772 testes.
 - **Branch atual** `main`, a partir de `4fede53`, para a F3.1.
-- **F3.1 em andamento** Primeiro recorte implementado: contrato de evidência
+- **F3.1 verified** Primeiro recorte implementado: contrato de evidência
   versionado e classificadores de tendência, momentum, volatilidade, níveis,
   rompimento/reteste, divergência e multi-timeframe. Testes sintéticos e smoke
   Spot de pesquisa registrados no [checkpoint](../reviews/phase3.1-regimes.md).
   Gate no Windows aprovado em 2026-12-05 (Python 3.14.4; Ruff, mypy em 92
   arquivos, 751 testes rastreados ok, 791 com os utc_* não rastreados, e pip
-  check). A revisão independente está pendente.
+  check). Revisão independente em 2026-12-05 (sessão separada, sem revisor
+  humano): um bloqueante corrigido (volatilidade sem `transition`, agora v2),
+  três não bloqueantes corrigidos e seis registrados (N4–N9). Smoke USD-M
+  research_only com 299 klines 1m por ativo e referências float de ER, ADX e
+  RSI. Gate pós-revisão: 755 testes rastreados (795 com utc_*). Estado
+  `verified`; correções em `6460196`.
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -28,8 +33,8 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Fazer a revisão independente da F3.1 e o smoke USD-M. Correlação, rotação e dominância
-  seguem bloqueadas até haver fonte e universo elegíveis.
+- **Próxima ação** Iniciar a 03.2 (depende de 3.1 e 2.3). Correlação, rotação e dominância
+  seguem como escopo bloqueado até haver fonte e universo elegíveis.
   **Histórico** A integração de F1.5–F2.5 na `main` foi concluída. Qualificar
   fonte UTC verificável ficou opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
@@ -92,5 +97,5 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 | 02.3 | integrated | `main` em `4fede53` (PR #5) | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
 | 02.4 | integrated (PIT histórico USD-M limitado, ADR 0008) | `main` em `4fede53` (PR #6) | [Gate integrado](../reviews/phase2.4-integrated.md) | Evidências históricas USD-M só para pesquisa |
 | 02.5 | integrated (USD-M `research_only`, ADR 0008) | `main` em `4fede53` (PR #7) | [Checkpoint](../reviews/phase2.5-feature-engine.md) · [Relatório F2](../reviews/phase2-integrated.md) | PIT USD-M aceito como limitação (ADR 0008) |
-| 03.1 | in_progress (primeiro recorte implemented; gate Windows ok 2026-12-05, Python 3.14.4, 751 testes) | `main` | [Checkpoint](../reviews/phase3.1-regimes.md) | Revisão independente, smoke USD-M; correlação/rotação/dominância bloqueadas |
+| 03.1 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 755 testes rastreados; smokes Spot e USD-M research_only) | `main` em `6460196` | [Checkpoint](../reviews/phase3.1-regimes.md) | Não bloqueantes N4–N9; correlação/rotação/dominância bloqueadas |
 | 03.2–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

@@ -48,8 +48,10 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 - F3.1 iniciada na `main`: contrato de evidência e
   classificadores de tendência, momentum, volatilidade, níveis, rompimento,
   divergência e multi-timeframe, com testes sintéticos e smoke Spot de
-  pesquisa. Gate no Windows aprovado em 2026-12-05 (751 testes rastreados);
-  revisão independente pendente.
+  pesquisa. Gate no Windows aprovado em 2026-12-05 (751 testes rastreados).
+  Revisão independente e smoke USD-M em 2026-12-05: volatilidade v2 com
+  `transition`, vocabulário de estados fechado, MTF com versão única, 23 testes;
+  gate 755 rastreados. F3.1 `verified`; correções em `6460196`.
   [Checkpoint](docs/reviews/phase3.1-regimes.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
