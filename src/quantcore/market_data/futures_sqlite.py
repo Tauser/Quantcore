@@ -7,6 +7,7 @@ from decimal import Decimal
 from hashlib import sha256
 from json import dumps
 from pathlib import Path
+from typing import Literal
 
 from pydantic import TypeAdapter
 
@@ -23,6 +24,22 @@ from quantcore.market_data.sqlite import CandleStoreError, SQLiteCandleStore, _t
 
 _TABLES = ("futures_series_v1", "futures_liquidations_v1")
 _STAMP = TypeAdapter(UTCTimestamp)
+type FuturesReadPurpose = Literal["research", "confirmatory"]
+
+
+class FuturesUTCVisibilityError(ValueError):
+    """The requested USD-M view has no proof of historical UTC visibility."""
+
+    def __init__(self) -> None:
+        super().__init__("historical UTC visibility has not been proven for USD-M data")
+
+
+def _require_research(purpose: FuturesReadPurpose) -> None:
+    if purpose == "research":
+        return
+    if purpose == "confirmatory":
+        raise FuturesUTCVisibilityError()
+    raise ValueError("unsupported USD-M read purpose")
 
 
 def _exact_key(value: object) -> object:
@@ -78,7 +95,7 @@ def _identity(row: FuturesObservation) -> tuple[str, str, str]:
 
 
 class SQLiteFuturesStore(SQLiteCandleStore):
-    """Persist immutable observations and expose causal, conflict-filtered reads."""
+    """Persist immutable observations and expose conflict-filtered research reads."""
 
     def __init__(self, path: Path) -> None:
         super().__init__(path)
@@ -189,9 +206,41 @@ class SQLiteFuturesStore(SQLiteCandleStore):
             ).fetchone()
         return _STAMP.validate_python(row[0]) if row[0] is not None else None
 
+    def audit_series_as_of(
+        self, symbol: str, series: str, as_of: datetime
+    ) -> tuple[FuturesObservation, ...]:
+        """Return research variants filtered by the stored legacy certificate timestamp."""
+        cutoff = _time_value(as_of)
+        if not symbol or not series:
+            raise ValueError("symbol and series are required")
+        with closing(self._connect()) as db:
+            table = "futures_liquidations_v1" if series == "liquidation" else "futures_series_v1"
+            rows = db.execute(
+                f"SELECT observation, committed_at FROM {table} "
+                "WHERE symbol=? AND series=? AND committed_at<=? "
+                "ORDER BY event_key, committed_at, fingerprint, source",
+                (symbol, series, cutoff),
+            ).fetchall()
+        return tuple(
+            FuturesObservation.model_validate_json(raw).model_copy(
+                update={"committed_at": _STAMP.validate_python(stamp)}
+            )
+            for raw, stamp in rows
+        )
+
     def confirmable_as_of(
         self, symbol: str, as_of: datetime, *, limit: int = 1000
     ) -> tuple[FuturesObservation, ...]:
+        """Reject confirmatory reads until historical UTC visibility can be verified."""
+        if type(limit) is not int or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        _time_value(as_of)
+        raise FuturesUTCVisibilityError()
+
+    def research_as_of(
+        self, symbol: str, as_of: datetime, *, limit: int = 1000
+    ) -> tuple[FuturesObservation, ...]:
+        """Replay stored certificates and resolve conflicts for research only."""
         if type(limit) is not int or limit < 1:
             raise ValueError("limit must be a positive integer")
         cutoff = _time_value(as_of)

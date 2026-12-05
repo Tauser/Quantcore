@@ -153,7 +153,6 @@ def _read(args: argparse.Namespace) -> int:
             )
         return 0
     store = SQLiteMicroStore(args.db)
-    store.initialize_micro()
     if args.command == "book-status":
         state = store.current_book(
             args.market, args.symbol, datetime.now(UTC), timedelta(seconds=args.max_age)

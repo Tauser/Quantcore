@@ -173,15 +173,17 @@ o snapshot prioriza a maior ordem de liquidação da janela.
 - `published_at` guarda `E` do WebSocket, o horário da mensagem na Binance.
   No REST o campo fica nulo. `collected_at` guarda a recepção local e
   `processed_at` a leitura local após a normalização.
-- `available_at` marca o aceite local para consumo causal. O registro torna-se
-  consultável após o commit. Clock degradado, amostra vencida, salto de relógio,
+- `available_at` marca o aceite local antes da persistência. Clock degradado,
+  amostra vencida, salto de relógio,
   ordem temporal inconsistente ou candle parcial deixam a disponibilidade
   nula. Qualificar histórico REST usa a recepção atual como limite causal.
   Os timestamps de origem e de coleta são preservados.
-- `SQLiteFuturesStore.confirmable_as_of` considera somente dados qualificados
-  disponíveis no instante solicitado. Dedupe entre fontes e conflitos entre
-  valores usam apenas observações disponíveis até esse instante. O armazenamento
-  retém as observações não qualificadas e divergências para auditoria.
+- `SQLiteFuturesStore.research_as_of` usa o timestamp gravado em `committed_at`
+  para selecionar variantes, deduplicar fontes e resolver conflitos em pesquisa.
+  O certificado pode tornar-se visível após o timestamp que registra.
+  `confirmable_as_of` retorna `FuturesUTCVisibilityError` enquanto faltar prova
+  de visibilidade histórica em UTC. A CLI exige `read --research-only` para
+  consultar o replay.
 
 A deduplicação combina série, símbolo, chave de evento, procedência,
 qualificação e valores exatos. Para candles finais a chave temporal é
@@ -250,13 +252,28 @@ mesmo quando a mesma identidade ganha uma entrega qualificada.
 
 Spot e USD‑M mantêm a disponibilidade pré-commit do respectivo contrato.
 A Fase 1.5 acrescenta evidência efetiva separada. Bases antigas sem evidência
-de commit ficam excluídas das consultas confirmatórias. A consulta Spot
-usa a revisão corrente e exclui todos os conflitos registrados, mesmo após
-o corte solicitado. A consulta de trades de microestrutura tem a mesma
-restrição temporal nos conflitos. O modo auditoria também lê revisões finais
-Spot substituídas. O consumo confirmatório dessas séries está bloqueado.
-O gate 1.6 qualificou apenas dois snapshots de candles finais USD‑M para
-o smoke da F2.1. [Auditoria e critérios](reviews/phase1.6-market-data.md)
+de commit ficam excluídas das consultas confirmatórias. A consulta de candles
+Spot usa a revisão corrente e exclui conflitos descobertos depois do corte.
+O modo auditoria também lê revisões finais Spot substituídas. O consumo
+confirmatório de candles Spot segue bloqueado.
+[Auditoria 1.6](reviews/phase1.6-market-data.md)
+
+Nos trades, a F2.3 acrescenta recibo pós-commit da divergência. Conflitos
+novos com recibo afetam cortes iguais ou posteriores à disponibilidade
+efetiva. Conflitos legados sem timestamp ficam em quarentena em todos os
+cortes. Pendências novas sem recibo ficam no ledger e não alteram a visão
+do corte. Para métricas confirmatórias, verifique o ledger, a qualificação
+e a cobertura de cada feed. [Auditoria de entrada 2.3](reviews/phase2.3-market-data-entry.md)
+
+Observações de uma identidade podem carregar campos opcionais novos,
+como classificação RPI. Cada enriquecimento tem seu próprio recibo e
+cursor. Consumidores deduplicam e conciliam apenas versões visíveis no
+corte. Reentrega saudável de uma divergência inicialmente sem relógio
+acrescenta evidência sem alterar o original. `trade_conflict_status`
+distingue IDs em quarentena no corte, legado sem timestamp e pendências
+na leitura atual. Para uma verificação consistente, consulte essa
+informação e a série de trades na mesma cópia congelada.
+[Revisão do recorte](reviews/phase2.3-trade-flow.md)
 
 ### Estatísticas OHLCV
 

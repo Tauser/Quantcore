@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+import sys
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -32,8 +33,9 @@ from quantcore.market_data.binance_futures import (
     BinanceFuturesClient,
 )
 from quantcore.market_data.clock import ClockMonitor, ClockOptions
+from quantcore.market_data.futures import main as futures_main
 from quantcore.market_data.futures_recovery import recover_final_candles
-from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
+from quantcore.market_data.futures_sqlite import FuturesUTCVisibilityError, SQLiteFuturesStore
 from quantcore.market_data.futures_stream import Delivery, FuturesCollector, normalize_frame
 from quantcore.market_data.sqlite import SQLiteCandleStore
 from quantcore.market_data.streaming import StreamOptions
@@ -202,8 +204,8 @@ def test_liquidation_uses_source_execution_and_dispatch_and_actual_fill(tmp_path
     store = SQLiteFuturesStore(tmp_path / "data.sqlite")
     committed = now + MILLISECOND
     assert store.write_futures((*rows, *rows), release=lambda: committed) == 1
-    assert store.confirmable_as_of(BTC.symbol, now) == ()
-    assert store.confirmable_as_of(BTC.symbol, committed) == (
+    assert store.research_as_of(BTC.symbol, now) == ()
+    assert store.research_as_of(BTC.symbol, committed) == (
         rows[0].model_copy(update={"committed_at": committed}),
     )
     with pytest.raises(BinanceDataError):
@@ -215,14 +217,14 @@ def test_liquidation_uses_source_execution_and_dispatch_and_actual_fill(tmp_path
         )
 
 
-def test_v3_migration_is_additive_and_confirmatory_query_fails_closed(tmp_path):
+def test_v3_migration_is_additive_and_research_query_excludes_conflicts(tmp_path):
     db = tmp_path / "shared.sqlite"
     SQLiteCandleStore(db)
     store = SQLiteFuturesStore(db)
     row = mark_observation()
     committed = START + MINUTE + MILLISECOND
     assert store.write_futures([mark_observation(status="clock_unqualified")]) == 1
-    assert store.confirmable_as_of(BTC.symbol, START + MINUTE) == ()
+    assert store.research_as_of(BTC.symbol, START + MINUTE) == ()
     assert (
         store.write_futures(
             [row, mark_observation(MarkPrice.model_validate({"price": "20"}))],
@@ -230,9 +232,9 @@ def test_v3_migration_is_additive_and_confirmatory_query_fails_closed(tmp_path):
         )
         == 1
     )
-    assert store.confirmable_as_of(BTC.symbol, START) == ()
-    assert store.confirmable_as_of(BTC.symbol, START + MINUTE) == ()
-    assert store.confirmable_as_of(BTC.symbol, committed) == (
+    assert store.research_as_of(BTC.symbol, START) == ()
+    assert store.research_as_of(BTC.symbol, START + MINUTE) == ()
+    assert store.research_as_of(BTC.symbol, committed) == (
         row.model_copy(update={"committed_at": committed}),
     )
     conflict_at = START + 2 * MINUTE
@@ -251,18 +253,22 @@ def test_v3_migration_is_additive_and_confirmatory_query_fails_closed(tmp_path):
     with pytest.raises(RuntimeError, match="interrupted before recording release"):
         store.write_futures([conflict], release=interrupted_release)
     reopened = SQLiteFuturesStore(db)
-    assert reopened.confirmable_as_of(BTC.symbol, conflict_at) == (
+    assert reopened.research_as_of(BTC.symbol, conflict_at) == (
         row.model_copy(update={"committed_at": committed}),
     )
     released_conflict_at = conflict_at + MILLISECOND
     assert reopened.write_futures([conflict], release=lambda: released_conflict_at) == 0
-    assert store.confirmable_as_of(BTC.symbol, committed) == (
+    assert store.research_as_of(BTC.symbol, committed) == (
         row.model_copy(update={"committed_at": committed}),
     )
-    assert store.confirmable_as_of(BTC.symbol, conflict_at) == (
+    assert store.research_as_of(BTC.symbol, conflict_at) == (
         row.model_copy(update={"committed_at": committed}),
     )
-    assert store.confirmable_as_of(BTC.symbol, released_conflict_at) == ()
+    assert store.research_as_of(BTC.symbol, released_conflict_at) == ()
+    variants = store.audit_series_as_of(BTC.symbol, "mark_price", released_conflict_at)
+    assert len(variants) == 2
+    assert {row.data.price for row in variants} == {Decimal("20"), Decimal("21")}
+    assert len(store.audit_series_as_of(BTC.symbol, "mark_price", committed)) == 1
 
     assert reopened.write_futures([row]) == 0
     SQLiteCandleStore(db)
@@ -270,6 +276,40 @@ def test_v3_migration_is_additive_and_confirmatory_query_fails_closed(tmp_path):
         assert conn.execute("PRAGMA user_version").fetchone() == (3,)
         assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert conn.execute("SELECT count(*) FROM futures_liquidations_v1").fetchone() == (0,)
+
+
+def test_confirmatory_reads_remain_blocked_even_with_a_stored_certificate(
+    tmp_path, monkeypatch, capsys, caplog
+):
+    path = tmp_path / "source.sqlite"
+    store = SQLiteFuturesStore(path)
+    committed = START + MINUTE + MILLISECOND
+    with pytest.raises(FuturesUTCVisibilityError):
+        store.confirmable_as_of(BTC.symbol, committed)
+    row = mark_observation()
+    assert store.write_futures((row,), release=lambda: committed) == 1
+    with pytest.raises(FuturesUTCVisibilityError):
+        store.confirmable_as_of(BTC.symbol, committed)
+
+    argv = [
+        "futures",
+        "read",
+        "--db",
+        str(path),
+        "--symbol",
+        BTC.symbol,
+        "--as-of",
+        committed.isoformat(),
+    ]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert futures_main() == 1
+    assert capsys.readouterr().out == ""
+    assert "historical UTC visibility has not been proven" in caplog.text
+    monkeypatch.setattr(sys, "argv", [*argv, "--research-only"])
+    assert futures_main() == 0
+    assert FuturesObservation.model_validate_json(capsys.readouterr().out) == row.model_copy(
+        update={"committed_at": committed}
+    )
 
 
 def test_futures_batch_rolls_back_on_input_failure(tmp_path):
@@ -281,7 +321,7 @@ def test_futures_batch_rolls_back_on_input_failure(tmp_path):
 
     with pytest.raises(RuntimeError, match="fixture failed"):
         store.write_futures(failed_page())
-    assert store.confirmable_as_of(BTC.symbol, START + MINUTE) == ()
+    assert store.research_as_of(BTC.symbol, START + MINUTE) == ()
 
 
 class RecordedLimiter(RestRateLimiter):
@@ -538,7 +578,7 @@ def test_stream_reconnects_drains_duplicates_and_preserves_late_data(tmp_path, m
         assert metrics.late == 2
         assert metrics.persisted == 6
         assert metrics.queue_peak <= 1
-        assert len(store.confirmable_as_of(BTC.symbol, datetime.now(UTC))) == 6
+        assert len(store.research_as_of(BTC.symbol, datetime.now(UTC))) == 6
 
     asyncio.run(run())
 

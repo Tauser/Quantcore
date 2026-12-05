@@ -144,8 +144,106 @@ exato ou de cobertura desde a âncora produz `insufficient`. Denominadores
 nulos produzem `domain`. VWAP calculado diretamente sobre trades fica
 no escopo da F2.3. [Auditoria do catálogo](reviews/phase2.2-technical-indicators.md)
 
+## Fluxo observado de trades v1
+
+`quantcore.quantitative.orderflow_trades.trade_flow` calcula métricas de
+uma única população de negócios, com janela semiaberta de execução e corte
+de disponibilidade. O lado agressor vem do indicador buyer-is-maker.
+Volume é quantidade base e nocional é preço vezes quantidade base em
+cotação. Delta é compra menos venda, por unidade. Delta percentual divide
+o delta base pelo volume base total observado. Frequência divide a contagem
+de registros pelo trecho decorrido da janela, em segundos. A razão
+compra/venda usa volumes base. O VWAP de trades divide o nocional observado
+pelo volume base. Tamanho médio, mediana e percentis R7 p25/p75/p95
+referem-se à quantidade base por registro. A distribuição lista a
+frequência observada de cada tamanho distinto. Resultados carregam versão,
+revisão, corte, população, lacunas internas, conflitos e qualidade RPI.
+
+Uma janela anterior ao fim solicitado é provisória. Uma janela fechada
+pode ganhar revisão quando chegar evidência tardia. Revisões preservam o
+corte anterior. Janela vazia ou conflito visível gera métricas ausentes.
+Com observações válidas, razões sem denominador são nulas. As métricas
+de cobertura descrevem a amostra fornecida. O chamador verifica lacunas,
+pendências e quarentena da fonte para uso confirmatório.
+[Validação do recorte](reviews/phase2.3-trade-flow.md)
+
+### CVD e perfil de volume
+
+O CVD soma volume base e nocional com sinal positivo para agressão de
+compra e negativo para venda. Inicia na abertura da janela fornecida.
+Quando configurada, a cadência de reset se ancora nessa origem. O ponto
+carrega a maior disponibilidade já incluída no segmento. Janelas sem
+negócios deixam a sequência vazia. A cobertura observada e a revisão
+propagam lacunas e conflitos.
+
+O perfil divide a grade de preços em bins de múltiplos de tick,
+ancorados em zero, com limites inferiores inclusivos e superiores
+exclusivos. Cada bin soma base, cotação e deltas observados. O POC
+seleciona o bin de maior volume base. Para atingir a área de valor
+(70% por padrão), a expansão escolhe o próximo bin ocupado de maior
+volume, começando no POC. Empates favorecem o menor preço. VAL é o limite
+inferior e VAH o superior exclusivo. Lacunas não recebem volume; preço
+fora do tick informado invalida o perfil.
+
+### Book qualificado, OFI e execução hipotética
+
+O replay preserva instrumento, geração, predecessor, recibos e limites
+de preço do snapshot. Uma view é elegível após seu próprio recibo e os
+da cadeia aplicada até ela. O cálculo verifica idade, lados visíveis
+e ausência de cruzamento. Preços usam cotação por unidade base,
+quantidades usam base e notionais usam cotação.
+
+- Mid é a média do bid e ask. Spread é ask menos bid, relativo ao mid
+  em razão ou bps. Microprice pondera cada melhor preço pelo tamanho
+  da fila oposta.
+- Profundidade top-N e por faixa de bps mede volume base e nocional
+  de cada lado. A cobertura informa se a solicitação cabe na faixa
+  conhecida. Imbalance é `(bid − ask)/(bid + ask)` sobre volumes top-N.
+  A variante pondera por distância ao mid com peso linear no raio
+  igual à maior distância top-N mais o spread. HHI soma os quadrados
+  das participações de volume em cada lado.
+- Mudanças por nível são quantidades líquidas visíveis. OFI usa
+  `I(b₁≥b₀)qᵇ₁ − I(b₁≤b₀)qᵇ₀ − I(a₁≤a₀)qᵃ₁ + I(a₁≥a₀)qᵃ₀`,
+  com os melhores preços, suas filas e predecessor comprovado. A
+  frequência usa o intervalo entre recebimentos. Variações de mid,
+  spread e imbalance e o delta de trades podem ser apresentados lado
+  a lado com instrumento, janela e corte comuns. A relação é descritiva.
+  [Cont, Kukanov e Stoikov](https://arxiv.org/abs/1011.6402)
+- A estimativa de execução percorre a fila oposta disponível por preço,
+  reporta saldo, VWAP e pior preço da parcela hipoteticamente preenchida.
+  Slippage é a diferença adversa para a melhor cotação em bps. O impacto
+  estático usa distância adversa ao mid. Ambos usam o snapshot visível,
+  sem pressupor reposição ou execução real.
+
+[Gate integrado da F2.3](reviews/phase2.3-orderflow.md)
+
 Comparar lotes e atualizações incrementais a referências independentes. Usar igualdade quando o cálculo contratual for exato e tolerância declarada quando houver aproximação. Testar janelas mínimas, série constante, dados ausentes, valores extremos e concordância entre lote e incremental. Preservar versão da fórmula, parâmetros e janela de dados em cada resultado reproduzível.
 
 A Fase 3 usará resultados validados para regimes, tendência, mudanças de volatilidade, suportes e resistências, rompimentos, anomalias de volume, correlação, rotação de capital, dominância, liquidez, desequilíbrio do book e análise multi-timeframe. Alinhar séries por disponibilidade e usar observações finalizadas quando a regra exigir. Relatar a cobertura quando algum insumo necessário faltar.
 
 Modelos de aprendizado de máquina, quando justificados, exigem versão das features, baseline, validação temporal, auditoria de leakage e evidência fora da amostra.
+
+## Métricas de derivativos F2.4
+
+O catálogo v1 em `quantcore.quantitative.derivatives_registry.REGISTRY`
+registra fórmulas, unidades, cobertura e funções. Os métodos recebem
+observações qualificadas e referências. O chamador garante conjunto
+completo de revisões para o corte, janela e fonte. A leitura
+`SQLiteFuturesStore.audit_series_as_of` expõe as variantes duráveis por
+série para diagnosticar conflitos antes do cálculo.
+
+| Família | Semântica e fórmulas |
+| --- | --- |
+| OI | Quantidade base, valor quote publicado quando existente, delta absoluto e relativo, acumulado desde a primeira amostra, média, Z-score e percentil R7. Nocional derivado multiplica quantidade base por preço mark/index anterior, com tolerância explícita. Volume/OI divide volume quote pelo nocional quote. |
+| Funding | Anunciado e aplicado são populações separadas. Delta, média, desvio populacional, Z-score, percentil e persistência de sinal usam a série selecionada. Soma de taxas é disponível somente para aplicado. O pareamento exige mesmo instrumento e instante efetivo, com anúncio conhecido antes da liquidação. |
+| Anualização | Taxa vezes duração do ano dividida pelo intervalo fornecido para cada evento. É estimativa simples baseada em hipótese declarada. |
+| Basis | Diferença entre preços de unidades e instrumento compatíveis. Percentual e bps dividem pelo segundo preço. O segundo evento deve anteceder ou coincidir com o primeiro, dentro da tolerância e com ambos os recibos até o corte. Séries de basis oferecem média, desvio, mudança, Z-score e percentil. |
+| Long/short | Cada série mantém população e período. Razão, mudança, média, Z-score, percentil e diferença de frações usam valores publicados. Comparação de populações exige mesmo instrumento, período, evento e corte. |
+| Liquidações | Contagem observada, quantidades original, último fill e acumulada por lado, nocional derivado e distribuição por preço médio. Intensidade divide a contagem observada pela duração. A razão com volume exige instrumento, janela e corte compatíveis. Cobertura é amostral. |
+| Relações | Pares explícitos e ordenados, com tolerância e sem junção para frente. Covariância populacional e Pearson usam valores disponíveis. Séries compatíveis acrescentam retornos de extremos, diferença e razão dos valores finais. |
+
+Resultados indefinidos ficam ausentes e conflitos visíveis são rejeitados.
+A classe `DerivativesReplay` demonstra paridade incremental e lote para
+OI, funding e ratios com capacidade limitada e cortes monotônicos.
+Snapshots reais e limites de leitura estão na
+[auditoria F2.4](reviews/phase2.4-market-smoke.md).
