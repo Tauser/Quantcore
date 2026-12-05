@@ -347,3 +347,33 @@ e a identidade da origem.
 
 Gate completo `.venv/Scripts/python.exe scripts/check.py` aprovado com 721
 testes, Ruff, mypy em 80 fontes, pip check e validação estática do harness.
+
+### Evidência pós-commit e qualificação UTC
+
+`SQLiteFuturesPublicationStore` instala trilha opt-in para novas inserções.
+A trilha é escrita na mesma transação dos dados, e uma conexão independente
+captura as linhas após seu commit. O recibo não tem autenticação UTC, não
+comprova publicação do próprio recibo e descreve somente as entradas lidas.
+Uma declaração de limite superior é condicional e mantém a elegibilidade
+`research_only`. A API confirmatória continua bloqueada.
+
+Testes adversariais cobrem commit pendente, rollback, reabertura, objeto
+ausente, alteração da representação Decimal e ambas as tabelas. Revisão
+independente encontrou reconstrução silenciosa de instalação parcial e
+comparação numérica em replay; ambas receberam correções e regressões. A
+remoção integral de trilha e linhagem é indistinguível de primeira instalação
+sem marcador externo. O smoke em banco temporário inseriu e releu uma observação
+real de BTCUSDT global_accounts 5m do snapshot congelado, recibo SHA-256
+`c2fc4977775f89e8c481b8cbdc2bcb34dbc5dad8b5c6ad9e813735e798eddd28`.
+O instante da nova inserção não altera a disponibilidade histórica original.
+
+Em 2026-12-05, `w32tm /query /status` informou fonte `time.windows.com`,
+camada 5, atraso de raiz 0,1502250 s e dispersão de raiz 7,7787545 s.
+Não foi demonstrado um limite absoluto UTC autenticado para os marcos.
+[RFC 3161](https://www.rfc-editor.org/rfc/rfc3161.html) especifica carimbos
+assinados e verificação da assinatura, marca e nonce; a precisão e a política
+da autoridade precisam ser verificadas separadamente. Essa é uma alternativa
+prospectiva ainda não integrada ou aprovada como fonte.
+
+Gate `.venv/Scripts/python.exe scripts/check.py` passou com 732 testes,
+Ruff, mypy em 81 arquivos, pip check e validação estática do harness.

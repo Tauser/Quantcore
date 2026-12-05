@@ -16,7 +16,9 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Prosseguir as demais famílias do DAG, ampliar reprodução com recibos
+- **Próxima ação** Qualificar fonte UTC verificável e vincular prova dos
+  marcos à leitura para resolver a pendência confirmatória.
+  **Demais ações** Prosseguir as demais famílias do DAG, ampliar reprodução com recibos
   e resolver a disponibilidade causal UTC USD-M antes do gate integrado.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
   As leituras confirmatórias USD-M estão bloqueadas por padrão. Long/short e liquidações foram

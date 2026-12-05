@@ -31,7 +31,7 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   e identidade da origem continuam pendentes para uso PIT confirmatório.
 - O catálogo executa estatísticas, normalizações, indicadores, trades e
   OI/funding pelos adaptadores documentados. O book e os trades estão alinhados
-  no DAG. Long/short e liquidações têm replay de pesquisa com recibos; faltam
+  no DAG. Long/short e liquidações têm replay de pesquisa com recibos, e
   sete bundles foram reproduzidos com recibos reais. O gate integrado segue pendente. [Motor de features](docs/FEATURE_ENGINE.md)
 - Cortes lógicos persistidos e capturas conjuntas preservam visões locais
   para pesquisa. A prova UTC dos certificados permanece pendente.
