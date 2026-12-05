@@ -53,6 +53,14 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   `transition`, vocabulário de estados fechado, MTF com versão única, 23 testes;
   gate 755 rastreados. F3.1 `verified`; correções em `6460196`.
   [Checkpoint](docs/reviews/phase3.1-regimes.md)
+- F3.2 `verified` na `main` em 2026-12-05. Evidências de fluxo e liquidez:
+  - trades: pressão, absorção, sweep, acumulação/distribuição e spot/futures;
+  - livro: profundidade e resiliência;
+  - liquidações observadas.
+
+  Todas se abstêm com cobertura ruim. Os fluxos externos ficam como contrato ausente
+  até a F8. A revisão independente corrigiu três bloqueantes. O gate deu 785 testes
+  rastreados. [Checkpoint](docs/reviews/phase3.2-smart-money-liquidity.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

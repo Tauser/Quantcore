@@ -24,6 +24,21 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   research_only com 299 klines 1m por ativo e referências float de ER, ADX e
   RSI. Gate pós-revisão: 755 testes rastreados (795 com utc_*). Estado
   `verified`; correções em `6460196`.
+- **F3.2 verified** Evidências de fluxo e liquidez em `quantcore.intelligence`
+  (`flow_window`, `flow_trades`, `flow_book`, `flow_external`):
+  - pressão com persistência e fragilidade, absorção candidata, possível sweep,
+    acumulação/distribuição, divergência spot/futures, profundidade visível,
+    resiliência pós-choque e liquidações observadas;
+  - fluxos de ETF, stablecoins, carteiras e exchanges só como contrato ausente até
+    a F8;
+  - detector de dupla contagem (`overlapping_evidence`).
+
+  Revisão independente em 2026-12-05 (subagente em sessão separada, sem revisor
+  humano): três bloqueantes corrigidos (vencimento, cobertura até o fim da janela,
+  documentação); N1–N6 abertos. Gate no Windows em 2026-12-05: Python 3.14.4, mypy
+  em 96 arquivos, 785 testes rastreados (825 com os utc_*). Smoke nos snapshots
+  auditados da F2.3 e no stream da F2.4, com entradas intactas.
+  [Checkpoint](../reviews/phase3.2-smart-money-liquidity.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -33,8 +48,9 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 03.2 (depende de 3.1 e 2.3). Correlação, rotação e dominância
-  seguem como escopo bloqueado até haver fonte e universo elegíveis.
+- **Próxima ação** Iniciar a 03.3 (inteligência de derivativos). Correlação, rotação
+  e dominância seguem como escopo bloqueado até haver fonte e universo elegíveis.
+  Os fluxos externos da 03.2 seguem reservados para a F8.
   **Histórico** A integração de F1.5–F2.5 na `main` foi concluída. Qualificar
   fonte UTC verificável ficou opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
@@ -98,4 +114,5 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 | 02.4 | integrated (PIT histórico USD-M limitado, ADR 0008) | `main` em `4fede53` (PR #6) | [Gate integrado](../reviews/phase2.4-integrated.md) | Evidências históricas USD-M só para pesquisa |
 | 02.5 | integrated (USD-M `research_only`, ADR 0008) | `main` em `4fede53` (PR #7) | [Checkpoint](../reviews/phase2.5-feature-engine.md) · [Relatório F2](../reviews/phase2-integrated.md) | PIT USD-M aceito como limitação (ADR 0008) |
 | 03.1 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 755 testes rastreados; smokes Spot e USD-M research_only) | `main` em `6460196` | [Checkpoint](../reviews/phase3.1-regimes.md) | Não bloqueantes N4–N9; correlação/rotação/dominância bloqueadas |
-| 03.2–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 03.2 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 785 testes rastreados; smoke nos snapshots auditados F2.3/F2.4) | `main` (commit da F3.2) | [Checkpoint](../reviews/phase3.2-smart-money-liquidity.md) | Não bloqueantes N1–N6; fluxos externos reservados para F8 |
+| 03.3–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
