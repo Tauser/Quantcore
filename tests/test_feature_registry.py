@@ -85,6 +85,7 @@ def test_source_specific_metadata_is_preserved_without_filling_gaps() -> None:
             "derivatives.funding",
             "derivatives.long_short",
             "derivatives.liquidations",
+            "derivatives.price_basis",
         ):
             assert definition.dependencies == ()
         else:

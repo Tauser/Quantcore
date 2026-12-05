@@ -226,7 +226,7 @@ FEATURE_REGISTRY = FeatureRegistry(
                 unit=spec.units,
                 source="derivatives",
                 dependencies=()
-                if name in ("open_interest", "funding", "long_short", "liquidations")
+                if name in ("open_interest", "funding", "long_short", "liquidations", "price_basis")
                 else None,
                 coverage=spec.coverage,
                 implementation=spec.implementation,

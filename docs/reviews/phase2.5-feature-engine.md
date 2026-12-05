@@ -328,3 +328,22 @@ certificados anteriores nem comprovam UTC, cobertura ou origem física.
 
 Gate `.venv/Scripts/python.exe scripts/check.py` aprovado com 710 testes,
 Ruff, mypy em 79 arquivos, pip check e validação estática de perfis e skills.
+
+### Bloqueio de leitura UTC e basis sob captura conjunta
+
+`confirmable_as_of` agora rejeita consultas USD-M enquanto não houver prova
+de publicação no corte UTC. A consulta anterior está disponível como
+`research_as_of`. Os adaptadores exigem `purpose="research"` e a CLI
+exige `--research-only`. Esta alteração é incompatível com chamadas antigas
+que pressupunham confirmação histórica.
+
+`WitnessedPriceBasis` calcula basis de mark/index pareados a partir de uma
+única captura conjunta, restrita à fonte WebSocket e a resultados de pesquisa.
+O smoke real `scripts/smoke_witness_basis.py` conferiu 59 pares BTCUSDT e
+59 ETHUSDT, com cálculo independente de basis absoluto e bps. Os recibos locais
+estão em `.artifacts/audit-2.5/witness-basis`. O relógio apresentou offset
+estimado de +152,963 ms e incerteza de 302,243 ms. Persistem a comprovação UTC
+e a identidade da origem.
+
+Gate completo `.venv/Scripts/python.exe scripts/check.py` aprovado com 721
+testes, Ruff, mypy em 80 fontes, pip check e validação estática do harness.

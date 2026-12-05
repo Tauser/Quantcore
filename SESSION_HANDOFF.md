@@ -35,6 +35,8 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   sete bundles foram reproduzidos com recibos reais. O gate integrado segue pendente. [Motor de features](docs/FEATURE_ENGINE.md)
 - Cortes lógicos persistidos e capturas conjuntas preservam visões locais
   para pesquisa. A prova UTC dos certificados permanece pendente.
+- Leituras USD-M confirmatórias estão bloqueadas por padrão. O basis de
+  mark/index foi testado em 118 pares com recibos conjuntos para pesquisa.
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.

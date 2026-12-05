@@ -16,9 +16,10 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Integrar cortes lógicos e capturas conjuntas aos consumidores e
-  validar price basis com recibos conjuntos. Resolver a disponibilidade
-  causal UTC USD-M antes do gate integrado. Long/short e liquidações foram
+- **Próxima ação** Prosseguir as demais famílias do DAG, ampliar reprodução com recibos
+  e resolver a disponibilidade causal UTC USD-M antes do gate integrado.
+  Price basis foi validado com 118 pares reais sob capturas conjuntas.
+  As leituras confirmatórias USD-M estão bloqueadas por padrão. Long/short e liquidações foram
   reproduzidos em sete bundles a partir de recibos reais.
   A qualificação UTC e a identidade da origem seguem pendentes.
   [Checkpoint](../reviews/phase2.5-feature-engine.md)
