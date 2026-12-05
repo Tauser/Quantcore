@@ -1,6 +1,6 @@
 # Estado da execução — QUANT CORE
 
-Atualizado em 2026-12-03 (America/Sao_Paulo).
+Atualizado em 2026-12-05 (America/Sao_Paulo).
 
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
@@ -9,15 +9,29 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 - **Gate da migração** `scripts/check.py` no venv do Windows, Python 3.14.4.
   Ruff lint e formato, mypy, 196 testes, pip check e validação estática de 19
   perfis e oito skills aprovados. [Auditoria](../reviews/manager-pack-migration.md)
-- **Branch atual** `codex/derivatives-quantitative-metrics`, a partir da F2.3
-  em `3608ce2`, confirmada no origin.
+- **Branch atual** `codex/quantitative-feature-engine`, a partir da F2.4
+  em `0c55d83`, confirmada no origin.
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
   e âncoras locais. O gate completo passou com 320 testes, Ruff, mypy,
   pip check e validação estática de 19 perfis e oito skills.
-- **Próxima ação** Ao receber pedido de continuidade, avaliar a entrada da
-  F2.5 e suas dependências e gates. A F2.4 foi verificada na branch própria.
+- **Decisão 2026-12-05** O Product Owner aceitou a ausência de prova UTC
+  USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
+  O bloqueio confirmatório em código permanece e não impede o gate F2.
+- **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
+- **Próxima ação** Integrar as branches F1.5–F2.5 na `main` e então iniciar a F3.1.
+  **Histórico da ação anterior** Qualificar fonte UTC verificável ficou
+  opcional no backlog.
+  Price basis foi validado com 118 pares reais sob capturas conjuntas.
+  As leituras confirmatórias USD-M estão bloqueadas por padrão. Long/short e liquidações foram
+  reproduzidos em sete bundles a partir de recibos reais.
+  A qualificação UTC e a identidade da origem seguem pendentes.
+  [Checkpoint](../reviews/phase2.5-feature-engine.md)
+- **Limitação PIT USD-M (aceita, ADR 0008)** Auditoria reproduziu publicação de certificado após
+  o timestamp que ele registra. Não usar replays históricos desse certificado
+  como prova de visibilidade até uma solução e validação causal; também afeta
+  as evidências históricas da F2.4. [Achado](../reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)
 - **Catálogo de derivativos** Gate com 483 testes e smokes repetidos.
   [Auditoria](../reviews/phase2.4-registry.md)
 - **Replay quantitativo** Paridade de OI, funding e ratios demonstrada em
@@ -67,5 +81,6 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
 | 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
 | 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
 | 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
-| 02.4 | verified | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Limites de Spot e cobertura amostral registrados; integração com main pendente |
-| 02.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 02.4 | verified (PIT histórico sob revisão) | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Corrida do certificado USD-M sob revisão; integração com main pendente |
+| 02.5 | verified (USD-M `research_only`, ADR 0008) | `codex/quantitative-feature-engine` | [Checkpoint](../reviews/phase2.5-feature-engine.md) · [Relatório F2](../reviews/phase2-integrated.md) | Integração com main pendente; PIT USD-M aceito como limitação (ADR 0008) |
+| 03.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

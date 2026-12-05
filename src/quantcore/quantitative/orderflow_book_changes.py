@@ -4,10 +4,16 @@ from datetime import datetime, timedelta
 from fractions import Fraction
 from typing import Literal
 
-from quantcore.domain.microstructure import MicroContract, PriceLevel
+from quantcore.domain.microstructure import MicroContract, PriceLevel, SequenceID
 from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
 from quantcore.quantitative.metrics import _decimal, _fraction
-from quantcore.quantitative.orderflow_book import BookEvidence, DepthView, analyze_book
+from quantcore.quantitative.orderflow_book import (
+    BookEvidence,
+    BookMetrics,
+    DepthView,
+    _qualified,
+    analyze_book,
+)
 
 
 class LevelChange(MicroContract):
@@ -52,20 +58,25 @@ def compare_book(
     top_n: int = 5,
 ) -> BookChange:
     """Compare adjacent, replayed views from the same known price envelope."""
-    if (
-        latest.instrument != previous.instrument
-        or latest.generation != previous.generation
-        or latest.bid_floor != previous.bid_floor
-        or latest.ask_ceiling != previous.ask_ceiling
-        or latest.observed_at < previous.observed_at
-    ):
-        raise ValueError("book dynamics require one ordered generation and observed range")
+    return _compare_book(previous, latest, as_of=as_of, max_age=max_age, top_n=top_n)
+
+
+def _compare_book(
+    previous: DepthView,
+    latest: DepthView,
+    *,
+    as_of: datetime,
+    max_age: timedelta,
+    top_n: int,
+    latest_metrics: BookMetrics | None = None,
+) -> BookChange:
+    """Reuse latest metrics when calculated for the same view, cutoff and top N."""
+    _validate_pair(previous, latest)
     before = analyze_book(previous, as_of=as_of, max_age=max_age, top_n=top_n)
-    after = analyze_book(latest, as_of=as_of, max_age=max_age, top_n=top_n)
-    if after.update_id <= before.update_id:
-        raise ValueError("book dynamics require increasing update IDs")
-    if latest.predecessor != before.update_id:
-        raise ValueError("book dynamics require a proven immediate predecessor")
+    after = latest_metrics
+    if after is None:
+        after = analyze_book(latest, as_of=as_of, max_age=max_age, top_n=top_n)
+    _validate_adjacency(before, after, latest.predecessor)
     old_bid, new_bid = (
         max(view.bids, key=lambda level: level.price) for view in (previous, latest)
     )
@@ -102,3 +113,33 @@ def compare_book(
             *_level_changes(previous.asks, latest.asks, "ask"),
         ),
     )
+
+
+def _validate_pair(previous: DepthView, latest: DepthView) -> None:
+    if (
+        latest.instrument != previous.instrument
+        or latest.generation != previous.generation
+        or latest.bid_floor != previous.bid_floor
+        or latest.ask_ceiling != previous.ask_ceiling
+        or latest.observed_at < previous.observed_at
+    ):
+        raise ValueError("book dynamics require one ordered generation and observed range")
+
+
+def _validate_adjacency(
+    before: BookEvidence, after: BookEvidence, predecessor: SequenceID | None
+) -> None:
+    if after.update_id <= before.update_id:
+        raise ValueError("book dynamics require increasing update IDs")
+    if predecessor != before.update_id:
+        raise ValueError("book dynamics require a proven immediate predecessor")
+
+
+def _validate_book_window(
+    previous: DepthView, latest: DepthView, *, as_of: datetime, max_age: timedelta
+) -> None:
+    """Qualify both endpoints of a trade window anchored by book observations."""
+    _validate_pair(previous, latest)
+    before, _, _ = _qualified(previous, as_of, max_age)
+    after, _, _ = _qualified(latest, as_of, max_age)
+    _validate_adjacency(before, after, latest.predecessor)

@@ -1,6 +1,6 @@
 # QUANT CORE — handoff
 
-Atualizado em 2026-12-03 (America/Sao_Paulo).
+Atualizado em 2026-12-05 (America/Sao_Paulo).
 
 - Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
   sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
@@ -18,7 +18,32 @@ Atualizado em 2026-12-03 (America/Sao_Paulo).
   [Validação](docs/reviews/phase2.3-orderflow.md)
 - F2.4 verificada na branch própria. Gate com 486 testes; evidências reais
   e sintéticas e restrições estão na [auditoria integrada](docs/reviews/phase2.4-integrated.md).
-  Próximo incremento elegível a avaliar: F2.5. Integração com main pendente.
+  Integração com main pendente.
+- F2.5 verificada na branch `codex/quantitative-feature-engine`; consulte
+  o [checkpoint](docs/reviews/phase2.5-feature-engine.md) para realizações e
+  pendências. O [relatório integrado da F2](docs/reviews/phase2-integrated.md)
+  foi aprovado com 772 testes. Próximo: integrar F1.5–F2.5 na `main` e iniciar a F3.1.
+- Em 2026-12-05 o Product Owner aceitou a falta de prova UTC USD-M como
+  limitação ([ADR 0008](docs/adr/0008-limitacao-utc-usdm.md)). USD-M segue
+  `research_only` com bloqueio confirmatório em código; a prova RFC 3161
+  (`utc_timestamp.py`, `utc_window.py`, não commitados) ficou opcional.
+- Uma corrida no certificado USD-M impede comprovar visibilidade histórica
+  por seu timestamp isolado; afeta o consumo confirmatório PIT e as evidências
+  históricas da F2.4. [Achado](docs/reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)
+- OI/funding podem ser recalculados a partir de recibo. Um smoke com relógio
+  público reproduziu o bundle de OI a partir do recibo v2 persistido. A
+  incerteza excedeu a duração entre os marcos sob barreira. Qualificação UTC
+  e identidade da origem continuam pendentes para uso PIT confirmatório.
+- O catálogo executa estatísticas, normalizações, indicadores, trades e
+  OI/funding pelos adaptadores documentados. O book e os trades estão alinhados
+  no DAG. Long/short e liquidações têm replay de pesquisa com recibos, e
+  sete bundles foram reproduzidos com recibos reais. O gate integrado segue pendente. [Motor de features](docs/FEATURE_ENGINE.md)
+- Cortes lógicos persistidos e capturas conjuntas preservam visões locais
+  para pesquisa. A prova UTC dos certificados permanece pendente.
+- Leituras USD-M confirmatórias estão bloqueadas por padrão. O basis de
+  mark/index foi testado em 118 pares com recibos conjuntos para pesquisa.
+- Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
+  mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

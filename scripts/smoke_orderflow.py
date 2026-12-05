@@ -14,11 +14,18 @@ from audit_microstructure import observations_at
 from quantcore.domain.microstructure import Market, Trade
 from quantcore.market_data.book_evidence import replay_book_depth
 from quantcore.market_data.micro_sqlite import SQLiteMicroStore
-from quantcore.quantitative.orderflow_book import analyze_book, estimate_execution
-from quantcore.quantitative.orderflow_book_changes import compare_book
-from quantcore.quantitative.orderflow_cvd import cumulative_volume_delta
-from quantcore.quantitative.orderflow_profile import volume_profile
-from quantcore.quantitative.orderflow_trades import select_trades, trade_flow
+from quantcore.quantitative.feature_book import evaluate_book_features_as_of
+from quantcore.quantitative.feature_trades import (
+    CVDParameters,
+    VolumeProfileParameters,
+    evaluate_trade_features_as_of,
+)
+from quantcore.quantitative.orderflow import FlowComparison
+from quantcore.quantitative.orderflow_book import BookMetrics, ExecutionEstimate
+from quantcore.quantitative.orderflow_book_changes import BookChange
+from quantcore.quantitative.orderflow_cvd import CumulativeVolumeDelta
+from quantcore.quantitative.orderflow_profile import VolumeProfileResult
+from quantcore.quantitative.orderflow_trades import TradeFlowResult
 
 _QUALIFIED: dict[str, Market] = {
     "a744b708f97fb3d0e5ac00fb74b7b7062094afd3c01397240b7edcb4e2d50b71": "spot",
@@ -30,7 +37,7 @@ _CUTOFF = datetime.fromisoformat("2026-11-30T19:37:37Z")
 _MAX_AGE = timedelta(seconds=10)
 
 
-def _book_checks(store, market, symbol, instrument):
+def _book_checks(store, market, symbol, instrument, trades):
     views = tuple(
         replay_book_depth(
             observations_at(store, market, symbol, _CUTOFF), instrument=instrument, as_of=_CUTOFF
@@ -40,31 +47,78 @@ def _book_checks(store, market, symbol, instrument):
         raise ValueError("no book generation reconstructed")
     for view in views:
         cutoff = view.available_at
-        metrics = analyze_book(view, as_of=cutoff, max_age=_MAX_AGE)
+        (metrics,) = evaluate_book_features_as_of(
+            (("orderflow.analyze_book", "1"),), view, as_of=cutoff, max_age=_MAX_AGE
+        )
+        if not isinstance(metrics, BookMetrics):
+            raise ValueError("unexpected depth result")
         bid, ask = max(x.price for x in view.bids), min(x.price for x in view.asks)
         if (metrics.bid, metrics.ask, metrics.spread) != (bid, ask, ask - bid):
             raise ValueError("book quote differs from known depth")
-    changes = 0
+    changes = aligned = populated = 0
     for previous, current in pairwise(views):
         if previous.generation != current.generation or previous.update_id != current.predecessor:
             continue
         cutoff = max(previous.available_at, current.available_at)
-        change = compare_book(previous, current, as_of=cutoff, max_age=_MAX_AGE)
+        keys = (("orderflow.compare_book", "1"),)
+        if previous.observed_at < current.observed_at:
+            keys += (("orderflow.compare_observed_flow", "1"),)
+        results = evaluate_book_features_as_of(
+            keys,
+            current,
+            previous=previous,
+            as_of=cutoff,
+            max_age=_MAX_AGE,
+            trades=trades,
+            feed="trade",
+        )
+        change = results[0]
+        if not isinstance(change, BookChange):
+            raise ValueError("unexpected change result")
+        if len(results) == 2:
+            comparison = results[1]
+            signed = [
+                row.data.quantity * (-1 if row.data.buyer_is_maker else 1)
+                for row in trades
+                if row.provenance.quality == "qualified"
+                and row.provenance.committed_at is not None
+                and row.provenance.committed_at <= cutoff
+                and row.provenance.event_at is not None
+                and previous.observed_at <= row.provenance.event_at < current.observed_at
+            ]
+            if (
+                not isinstance(comparison, FlowComparison)
+                or comparison.book != change
+                or comparison.trade_coverage.conflicts
+                or comparison.trade_delta_base != (sum(signed) if signed else None)
+            ):
+                raise ValueError("aligned trade delta differs from visible individual trades")
+            aligned += 1
+            populated += bool(signed)
         if change.previous_update_id != previous.update_id or change.update_id != current.update_id:
             raise ValueError("book change lost its generation reference")
         changes += 1
     sample = views[-1]
     best_ask = min(sample.asks, key=lambda level: level.price)
-    estimate = estimate_execution(
+    (estimate,) = evaluate_book_features_as_of(
+        (("orderflow.estimate_execution", "1"),),
         sample,
         side="buy",
         quantity=best_ask.quantity,
         as_of=sample.available_at,
         max_age=_MAX_AGE,
     )
+    if not isinstance(estimate, ExecutionEstimate):
+        raise ValueError("unexpected visible execution estimate")
     if estimate.filled_base != best_ask.quantity or estimate.average_price != best_ask.price:
         raise ValueError("visible-depth estimate disagrees with an exact single-level sweep")
-    return {"book_views": len(views), "adjacent_ofi": changes, "theoretical_sweeps": 1}
+    return {
+        "book_views": len(views),
+        "adjacent_ofi": changes,
+        "theoretical_sweeps": 1,
+        "aligned_windows": aligned,
+        "windows_with_trades": populated,
+    }
 
 
 def smoke(path: Path) -> dict[str, object]:
@@ -85,7 +139,19 @@ def smoke(path: Path) -> dict[str, object]:
             rows = tuple(observations_at(store, market, symbol, _CUTOFF, "trade"))
             if not rows:
                 raise ValueError("empty audited trade series")
-            result = trade_flow(
+            # The frozen prices fit this exact grid, aggregated into 1 USDT bins.
+            result, cvd, profile_result = evaluate_trade_features_as_of(
+                {
+                    ("orderflow.trade_flow", "1"): None,
+                    ("orderflow.cumulative_volume_delta", "1"): CVDParameters(
+                        reset_every=timedelta(seconds=5)
+                    ),
+                    ("orderflow.volume_profile", "1"): VolumeProfileParameters(
+                        tick_size=Decimal("0.00000001"),
+                        ticks_per_bin=100_000_000,
+                        value_area_fraction=Decimal("0.70"),
+                    ),
+                },
                 rows,
                 instrument=rows[0].instrument,
                 feed="trade",
@@ -93,20 +159,17 @@ def smoke(path: Path) -> dict[str, object]:
                 end=_END,
                 as_of=_CUTOFF,
             )
-            selection = select_trades(
-                rows,
-                instrument=rows[0].instrument,
-                feed="trade",
-                start=_START,
-                end=_END,
-                as_of=_CUTOFF,
-            )
-            cadence = timedelta(seconds=5)
-            cvd = cumulative_volume_delta(selection, reset_every=cadence)
-            # A common exact grid for these frozen prices; aggregate into 1 USDT bins.
-            profile_result = volume_profile(
-                selection, tick_size=Decimal("0.00000001"), ticks_per_bin=100_000_000
-            )
+            if (
+                not isinstance(result, TradeFlowResult)
+                or not isinstance(cvd, CumulativeVolumeDelta)
+                or not isinstance(profile_result, VolumeProfileResult)
+            ):
+                raise ValueError("feature results differ from the selected types or order")
+            if not (
+                result.revision == cvd.revision == profile_result.revision
+                and result.coverage == cvd.coverage == profile_result.coverage
+            ):
+                raise ValueError("trade feature results do not share selection evidence")
             metrics = result.metrics
             profile = profile_result.profile
             if metrics is None or profile is None:
@@ -151,7 +214,7 @@ def smoke(path: Path) -> dict[str, object]:
                 "missing_between_observed_ids": result.coverage.missing_ids,
                 "profile_bins": len(profile.bins),
                 "cvd_points": len(cvd.points),
-                **_book_checks(store, market, symbol, rows[0].instrument),
+                **_book_checks(store, market, symbol, rows[0].instrument, rows),
             }
     return {
         "market": market,

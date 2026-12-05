@@ -173,15 +173,17 @@ o snapshot prioriza a maior ordem de liquidação da janela.
 - `published_at` guarda `E` do WebSocket, o horário da mensagem na Binance.
   No REST o campo fica nulo. `collected_at` guarda a recepção local e
   `processed_at` a leitura local após a normalização.
-- `available_at` marca o aceite local para consumo causal. O registro torna-se
-  consultável após o commit. Clock degradado, amostra vencida, salto de relógio,
+- `available_at` marca o aceite local antes da persistência. Clock degradado,
+  amostra vencida, salto de relógio,
   ordem temporal inconsistente ou candle parcial deixam a disponibilidade
   nula. Qualificar histórico REST usa a recepção atual como limite causal.
   Os timestamps de origem e de coleta são preservados.
-- `SQLiteFuturesStore.confirmable_as_of` considera somente dados qualificados
-  disponíveis no instante solicitado. Dedupe entre fontes e conflitos entre
-  valores usam apenas observações disponíveis até esse instante. O armazenamento
-  retém as observações não qualificadas e divergências para auditoria.
+- `SQLiteFuturesStore.research_as_of` usa o timestamp gravado em `committed_at`
+  para selecionar variantes, deduplicar fontes e resolver conflitos em pesquisa.
+  O certificado pode tornar-se visível após o timestamp que registra.
+  `confirmable_as_of` retorna `FuturesUTCVisibilityError` enquanto faltar prova
+  de visibilidade histórica em UTC. A CLI exige `read --research-only` para
+  consultar o replay.
 
 A deduplicação combina série, símbolo, chave de evento, procedência,
 qualificação e valores exatos. Para candles finais a chave temporal é
