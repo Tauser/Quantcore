@@ -25,3 +25,8 @@ fusão parcial com as famílias disponíveis. Estudos da Fase 5 começam com os 
 observáveis e são ampliados na Fase 8 conforme fontes e vintages forem qualificados.
 O [backlog](BACKLOG.md) detalha as entregas por prioridade. O
 [ADR 0007](../adr/0007-governanca-e-execucao.md) registra a autorização das fases 2 a 9.
+
+A Fase 2 começa pelos contratos, estatísticas e janelas (2.1), seguidos dos
+indicadores técnicos (2.2), fluxo e microestrutura (2.3), métricas de
+derivativos (2.4) e integração de features e múltiplos timeframes (2.5).
+O [índice](INCREMENTOS.md) especifica a dependência e o gate de cada entrega.

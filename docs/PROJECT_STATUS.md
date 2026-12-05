@@ -42,6 +42,13 @@ deve confirmar reconhecimento dos perfis. Não houve substituição silenciosa d
 A progressão sequencial autorizada e os bloqueios correntes constam no
 [estado operacional](execution/STATE.md).
 
+## Fase 2.1 — Fundação quantitativa
+
+Contratos imutáveis, 19 métricas versionadas e janelas fixas com atualização
+incremental, controle de continuidade e visibilidade no corte. O gate
+passou com 320 testes e o smoke conferiu 110 médias sobre candles finais
+USD‑M de BTC e ETH. [Auditoria e benchmark](reviews/phase2.1-quantitative-foundation.md)
+
 ## Expansão do planejamento de inteligência de mercado
 
 - Os dez motores planejados estão rastreados pelos requisitos MI-01 a MI-10,

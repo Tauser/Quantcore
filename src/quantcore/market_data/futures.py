@@ -48,9 +48,8 @@ async def _run(args: argparse.Namespace) -> int:
             raise ValueError("database file does not exist")
         store = await _storage_call(SQLiteFuturesStore, args.db)
         cutoff = TypeAdapter(UTCTimestamp).validate_python(args.as_of)
-        rows = await _storage_call(
-            store.confirmable_as_of, args.symbol.strip().upper(), cutoff, limit=args.limit
-        )
+        read = store.research_as_of if args.research_only else store.confirmable_as_of
+        rows = await _storage_call(read, args.symbol.strip().upper(), cutoff, limit=args.limit)
         for row in rows:
             print(row.model_dump_json())
         return 0
@@ -160,6 +159,7 @@ def main() -> int:
     read.add_argument("--symbol", required=True)
     read.add_argument("--as-of", required=True, help="ISO 8601 timestamp with timezone")
     read.add_argument("--limit", type=_positive_int, default=1000)
+    read.add_argument("--research-only", action="store_true", help="replay stored certificates")
     for command in (history, stream):
         command.add_argument("--symbol", action="append", required=True)
         command.add_argument("--db", type=Path, required=True)
