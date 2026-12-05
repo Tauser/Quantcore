@@ -34,9 +34,15 @@ def main() -> None:
         instrument = FuturesObservation.model_validate_json(raw[0]).instrument
         store = SQLiteFuturesStore(copy)
         before = read_futures_close_series(
-            store, instrument=instrument, interval="1m", as_of=cutoff - timedelta(microseconds=1)
+            store,
+            instrument=instrument,
+            interval="1m",
+            purpose="research",
+            as_of=cutoff - timedelta(microseconds=1),
         )
-        after = read_futures_close_series(store, instrument=instrument, interval="1m", as_of=cutoff)
+        after = read_futures_close_series(
+            store, instrument=instrument, interval="1m", purpose="research", as_of=cutoff
+        )
         if (
             before.samples
             or len(after.samples) != 40

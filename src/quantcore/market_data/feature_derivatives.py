@@ -1,7 +1,7 @@
-"""Load durable open interest and funding populations for F2.4 calculations."""
+"""Load open interest and funding populations for research calculations."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, get_args
 
@@ -16,7 +16,11 @@ from quantcore.domain.futures import (
 )
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.market_data.binance_futures import FUNDING, OPEN_INTEREST, OPEN_INTEREST_HISTORY
-from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
+from quantcore.market_data.futures_sqlite import (
+    FuturesReadPurpose,
+    SQLiteFuturesStore,
+    _require_research,
+)
 
 _TIMESTAMP = TypeAdapter[datetime](UTCTimestamp)
 _PERIODS = get_args(MetricPeriod)
@@ -26,7 +30,7 @@ type FundingRateType = Literal["Regular", "Special"]
 
 @dataclass(frozen=True, slots=True)
 class DerivativesFeatureInput:
-    """The durable variants returned by one database query at the stated cutoff.
+    """The stored variants matching the requested research replay cutoff.
 
     Missing observations remain absent. A successful read establishes neither
     historical source coverage nor that any particular event was observed.
@@ -40,6 +44,7 @@ class DerivativesFeatureInput:
     variants: tuple[FuturesObservation, ...]
     conflict_events: tuple[datetime, ...]
     storage_version: Literal[1] = 1
+    eligibility: Literal["research_only"] = field(init=False, default="research_only")
 
     @property
     def observations(self) -> tuple[FuturesObservation, ...]:
@@ -95,8 +100,10 @@ def read_open_interest_series(
     instrument: PerpetualInstrument,
     as_of: datetime,
     period: MetricPeriod | None = None,
+    purpose: FuturesReadPurpose = "confirmatory",
 ) -> DerivativesFeatureInput:
-    """Read snapshot OI or exactly one historical OI period from the audit table."""
+    """Replay snapshot OI or one historical OI period for research."""
+    _require_research(purpose)
     if period is not None and period not in _PERIODS:
         raise ValueError("unsupported open interest period")
 
@@ -124,12 +131,14 @@ def read_funding_series(
     as_of: datetime,
     state: FundingState,
     rate_type: FundingRateType | None = None,
+    purpose: FuturesReadPurpose = "confirmatory",
 ) -> DerivativesFeatureInput:
-    """Read one funding population by its observed event time and durable commit.
+    """Replay one funding population for research using stored certificates.
 
     The announced effective time can follow the decision cutoff. The reader
     preserves each announcement without promoting it to a settlement.
     """
+    _require_research(purpose)
     if state not in ("applied", "announced") or rate_type not in ("Regular", "Special", None):
         raise ValueError("unsupported funding population")
     if state == "announced" and rate_type is not None:

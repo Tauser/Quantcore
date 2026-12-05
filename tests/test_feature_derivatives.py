@@ -20,7 +20,7 @@ from quantcore.market_data.feature_derivatives import (
     read_funding_series,
     read_open_interest_series,
 )
-from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
+from quantcore.market_data.futures_sqlite import FuturesUTCVisibilityError, SQLiteFuturesStore
 from quantcore.quantitative.derivatives_funding import funding_metrics
 from quantcore.quantitative.derivatives_oi import open_interest_metrics
 
@@ -63,6 +63,26 @@ def _row(
     )
 
 
+def test_derivative_adapters_require_research_purpose(tmp_path: Path) -> None:
+    store = SQLiteFuturesStore(tmp_path / "futures.sqlite")
+    row = _row(OpenInterest(base_quantity="2"), 1)
+    funding = _row(FundingRate(state="applied", effective_at=_at(1), rate="0.01"), 1)
+    assert store.write_futures((row, funding), release=lambda: _at(2)) == 2
+    with pytest.raises(FuturesUTCVisibilityError):
+        read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(2))
+    with pytest.raises(FuturesUTCVisibilityError):
+        read_funding_series(
+            store, instrument=_INSTRUMENT, as_of=_at(2), state="applied", purpose="confirmatory"
+        )
+    oi = read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(2), purpose="research")
+    rate = read_funding_series(
+        store, instrument=_INSTRUMENT, as_of=_at(2), state="applied", purpose="research"
+    )
+    assert oi.eligibility == rate.eligibility == "research_only"
+    assert tuple(variant.data for variant in oi.observations) == (row.data,)
+    assert tuple(variant.data for variant in rate.observations) == (funding.data,)
+
+
 def test_open_interest_uses_durable_commit_and_separates_snapshot_and_period(
     tmp_path: Path,
 ) -> None:
@@ -83,24 +103,30 @@ def test_open_interest_uses_durable_commit_and_separates_snapshot_and_period(
     assert store.write_futures((second,), release=lambda: _at(200)) == 1
 
     assert (
-        read_open_interest_series(store, instrument=_INSTRUMENT, period="5m", as_of=_at(3)).variants
+        read_open_interest_series(
+            store, instrument=_INSTRUMENT, period="5m", purpose="research", as_of=_at(3)
+        ).variants
         == ()
     )
     assert (
         len(
             read_open_interest_series(
-                store, instrument=_INSTRUMENT, period="5m", as_of=_at(199)
+                store, instrument=_INSTRUMENT, period="5m", purpose="research", as_of=_at(199)
             ).observations
         )
         == 1
     )
-    loaded = read_open_interest_series(store, instrument=_INSTRUMENT, period="5m", as_of=_at(200))
+    loaded = read_open_interest_series(
+        store, instrument=_INSTRUMENT, period="5m", purpose="research", as_of=_at(200)
+    )
     result = open_interest_metrics(loaded.observations, as_of=loaded.as_of, percentile=Decimal(50))
     assert loaded.series == "open_interest:5m"
     assert [item.event_at for item in loaded.variants] == [_at(1), _at(121)]
     assert result.observations == 2 and result.available_at == _at(200)
     assert result.mean_base == 3 and result.published_quote_notional == 20
-    single = read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(4))
+    single = read_open_interest_series(
+        store, instrument=_INSTRUMENT, purpose="research", as_of=_at(4)
+    )
     assert single.series == "open_interest:snapshot"
     assert tuple(item.data for item in single.observations) == (snapshot.data,)
 
@@ -122,7 +148,7 @@ def test_funding_keeps_announcements_by_event_and_settlement_types_separate(tmp_
     assert store.write_futures((update,), release=lambda: _at(6)) == 1
 
     announcements = read_funding_series(
-        store, instrument=_INSTRUMENT, state="announced", as_of=_at(6)
+        store, instrument=_INSTRUMENT, state="announced", purpose="research", as_of=_at(6)
     )
     stats = funding_metrics(
         announcements.observations, as_of=announcements.as_of, percentile=Decimal(50)
@@ -133,7 +159,12 @@ def test_funding_keeps_announcements_by_event_and_settlement_types_separate(tmp_
     assert stats.rate == Decimal("0.05")
     for kind, row in (("Regular", regular), ("Special", special), (None, unspecified)):
         result = read_funding_series(
-            store, instrument=_INSTRUMENT, state="applied", rate_type=kind, as_of=_at(6)
+            store,
+            instrument=_INSTRUMENT,
+            state="applied",
+            rate_type=kind,
+            purpose="research",
+            as_of=_at(6),
         )
         assert result.series == f"funding:applied:{kind or 'unspecified'}"
         assert tuple(item.data for item in result.observations) == (row.data,)
@@ -146,7 +177,9 @@ def test_conflicting_variants_are_auditable_and_block_calculation(tmp_path: Path
     other = _row(OpenInterest(base_quantity="9"), 1)
     assert store.write_futures((first, duplicate), release=lambda: _at(2)) == 1
     assert store.write_futures((other,), release=lambda: _at(3)) == 1
-    before = read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(2))
+    before = read_open_interest_series(
+        store, instrument=_INSTRUMENT, purpose="research", as_of=_at(2)
+    )
     assert len(before.variants) == 1 and before.conflict_events == ()
     assert (
         open_interest_metrics(
@@ -154,7 +187,9 @@ def test_conflicting_variants_are_auditable_and_block_calculation(tmp_path: Path
         ).observations
         == 1
     )
-    at_conflict = read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(3))
+    at_conflict = read_open_interest_series(
+        store, instrument=_INSTRUMENT, purpose="research", as_of=_at(3)
+    )
     assert len(at_conflict.variants) == 2 and at_conflict.conflict_events == (_at(1),)
     with pytest.raises(ValueError, match="conflicting derivatives"):
         _ = at_conflict.observations
@@ -166,7 +201,7 @@ def test_same_symbol_with_different_instrument_metadata_fails_closed(tmp_path: P
     row = _row(OpenInterest(base_quantity="4"), 1, instrument=wrong_margin)
     store.write_futures((row,), release=lambda: _at(2))
     with pytest.raises(ValueError, match="mismatched instrument"):
-        read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(2))
+        read_open_interest_series(store, instrument=_INSTRUMENT, purpose="research", as_of=_at(2))
 
 
 @pytest.mark.parametrize("period", (None, "5m"))
@@ -179,10 +214,14 @@ def test_oi_rejects_other_oi_resource_with_same_market_and_type(
     impostor = _row(OpenInterest(period=period, base_quantity="7"), 1, resource=other_resource)
     assert store.write_futures((first,), release=lambda: _at(2)) == 1
     assert store.write_futures((impostor,), release=lambda: _at(3)) == 1
-    before = read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(2), period=period)
+    before = read_open_interest_series(
+        store, instrument=_INSTRUMENT, purpose="research", as_of=_at(2), period=period
+    )
     assert before.observations[0].data == first.data
     with pytest.raises(ValueError, match="mismatched source resource"):
-        read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(3), period=period)
+        read_open_interest_series(
+            store, instrument=_INSTRUMENT, purpose="research", as_of=_at(3), period=period
+        )
 
 
 @pytest.mark.parametrize(
@@ -204,10 +243,14 @@ def test_funding_rejects_wrong_route_or_stream_alias_at_its_release(
     )
     assert store.write_futures((real,), release=lambda: _at(2)) == 1
     assert store.write_futures((wrong,), release=lambda: _at(3)) == 1
-    before = read_funding_series(store, instrument=_INSTRUMENT, state=state, as_of=_at(2))
+    before = read_funding_series(
+        store, instrument=_INSTRUMENT, state=state, purpose="research", as_of=_at(2)
+    )
     assert before.observations[0].data == real.data
     with pytest.raises(ValueError, match="mismatched source resource"):
-        read_funding_series(store, instrument=_INSTRUMENT, state=state, as_of=_at(3))
+        read_funding_series(
+            store, instrument=_INSTRUMENT, state=state, purpose="research", as_of=_at(3)
+        )
 
 
 @pytest.mark.parametrize(
@@ -233,4 +276,4 @@ def test_an_ineligible_or_wrong_population_audit_row_is_rejected(
     )
     monkeypatch.setattr(store, "audit_series_as_of", lambda *_: (row,))
     with pytest.raises(ValueError, match="ineligible or mismatched"):
-        read_open_interest_series(store, instrument=_INSTRUMENT, as_of=_at(3))
+        read_open_interest_series(store, instrument=_INSTRUMENT, purpose="research", as_of=_at(3))

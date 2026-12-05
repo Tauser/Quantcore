@@ -46,7 +46,9 @@ def _requests(path: Path) -> list[FuturesFeatureInput]:
                 ).fetchone()
                 instruments.append(FuturesObservation.model_validate_json(raw).instrument)
         return [
-            read_futures_close_series(store, instrument=instrument, interval="1m", as_of=cutoff)
+            read_futures_close_series(
+                store, instrument=instrument, interval="1m", purpose="research", as_of=cutoff
+            )
             for cutoff in _CUTOFFS
             for instrument in instruments
         ]

@@ -1,9 +1,9 @@
-"""Point-in-time feature inputs from durable Binance USD-M candle evidence."""
+"""Research feature inputs from persisted Binance USD-M candle evidence."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from hashlib import sha256
-from typing import get_args
+from typing import Literal, get_args
 
 from pydantic import TypeAdapter
 
@@ -15,7 +15,12 @@ from quantcore.domain.futures import (
 )
 from quantcore.domain.ohlcv import UTCTimestamp
 from quantcore.market_data.futures_recovery import candle_floor
-from quantcore.market_data.futures_sqlite import SQLiteFuturesStore, _identity
+from quantcore.market_data.futures_sqlite import (
+    FuturesReadPurpose,
+    SQLiteFuturesStore,
+    _identity,
+    _require_research,
+)
 from quantcore.quantitative.contracts import Sample, SeriesId
 
 _STAMP = TypeAdapter[datetime](UTCTimestamp)
@@ -30,12 +35,13 @@ class FuturesCandleEvidence:
 
 @dataclass(frozen=True, slots=True)
 class FuturesFeatureInput:
-    """One complete audit read at a fixed cutoff, with every durable variant."""
+    """A research replay at a declared cutoff, with all matching stored variants."""
 
     series: SeriesId
     as_of: datetime
     samples: tuple[Sample, ...]
     variants: tuple[FuturesCandleEvidence, ...]
+    eligibility: Literal["research_only"] = field(init=False, default="research_only")
 
 
 def read_futures_close_series(
@@ -44,14 +50,15 @@ def read_futures_close_series(
     instrument: PerpetualInstrument,
     interval: CandleInterval,
     as_of: datetime,
+    purpose: FuturesReadPurpose = "confirmatory",
 ) -> FuturesFeatureInput:
-    """Read native final candles from the store's complete, unpaged audit query.
+    """Read native final candles for research using the unpaged audit query.
 
-    The returned samples are resolved only for their stated cutoff. Reread the
-    audit for a different cutoff, since later variants can change earlier slots.
-    Releases use the durable commit timestamp. The source keeps REST and
-    WebSocket variants together and retains their full evidence separately.
+    The returned samples use stored certificate timestamps for the requested
+    replay. Concurrent publication can change the replay at the same cutoff.
+    The source retains REST and WebSocket variants as separate evidence.
     """
+    _require_research(purpose)
     cutoff = _STAMP.validate_python(as_of)
     if interval not in _INTERVALS:
         raise ValueError("unsupported USD-M candle interval")

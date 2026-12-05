@@ -42,18 +42,19 @@ resultados preservam a revisão, a cobertura observada e os conflitos no corte.
 As dependências desconhecidas de outros métodos continuam explícitas no
 [catálogo e checkpoint](reviews/phase2.5-feature-engine.md).
 
-`read_futures_close_series` consulta todas as variantes duráveis de candles
-USD-M finais para instrumento, intervalo e corte. Ele preserva as evidências
-integrais e sinaliza alterações conflitantes no candle mesmo que o fechamento
-seja igual. A leitura é integral em memória e deve ser repetida em outro corte.
+`read_futures_close_series(purpose="research", ...)` carrega em memória as
+variantes armazenadas de candles finais USD-M para instrumento, intervalo e
+corte declarado. O retorno tem elegibilidade `research_only` e sinaliza
+alterações conflitantes no candle mesmo que o fechamento seja igual.
 `evaluate_indicator_as_of` avalia indicadores sobre barras fornecidas pelo
 chamador, que é responsável por sua identidade e pelas revisões completas;
 cada chamada refaz o segmento, incluindo os dados necessários à inicialização.
 Para resultados em unidade base, forneça `base_unit` e metadados tipados do
 instrumento compatíveis com venue, mercado, símbolo e unidade da série.
 Os adaptadores `read_open_interest_series` e `read_funding_series` também
-leem a auditoria durável USD-M; variantes conflitantes bloqueiam o acesso
-confirmatório. A ausência de um evento no banco não prova ausência na fonte.
+exigem `purpose="research"`. Variantes conflitantes impedem o cálculo da
+população. Os três adaptadores retornam `FuturesUTCVisibilityError` para
+pedidos confirmatórios, inclusive quando o propósito é omitido.
 
 `FeatureBundle` reúne snapshots de métricas e resultados de indicadores para
 um mesmo instrumento e corte, preservando timeframes e referências. A

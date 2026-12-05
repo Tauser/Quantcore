@@ -37,10 +37,15 @@ class Population:
     ) -> DerivativesFeatureInput:
         if self.state is None:
             return read_open_interest_series(
-                store, instrument=instrument, period=self.period, as_of=cutoff
+                store, instrument=instrument, period=self.period, purpose="research", as_of=cutoff
             )
         return read_funding_series(
-            store, instrument=instrument, state=self.state, rate_type=self.rate_type, as_of=cutoff
+            store,
+            instrument=instrument,
+            state=self.state,
+            rate_type=self.rate_type,
+            purpose="research",
+            as_of=cutoff,
         )
 
 

@@ -9,7 +9,7 @@ import pytest
 from quantcore.domain.futures import FuturesCandle, FuturesObservation, PerpetualInstrument
 from quantcore.domain.ohlcv import KlineStatistics
 from quantcore.market_data.feature_futures import read_futures_close_series
-from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
+from quantcore.market_data.futures_sqlite import FuturesUTCVisibilityError, SQLiteFuturesStore
 from quantcore.quantitative.contracts import MetricParameters
 from quantcore.quantitative.feature_engine import FeatureEngine
 
@@ -67,6 +67,22 @@ def _commit(store: SQLiteFuturesStore, row: FuturesObservation, seconds: int) ->
     return stamp
 
 
+def test_candle_adapter_requires_research_purpose(tmp_path: Path) -> None:
+    store = SQLiteFuturesStore(tmp_path / "futures.sqlite")
+    stamp = _commit(store, _row(), 5)
+    with pytest.raises(FuturesUTCVisibilityError):
+        read_futures_close_series(store, instrument=_BTC, interval="1m", as_of=stamp)
+    with pytest.raises(FuturesUTCVisibilityError):
+        read_futures_close_series(
+            store, instrument=_BTC, interval="1m", as_of=stamp, purpose="confirmatory"
+        )
+    result = read_futures_close_series(
+        store, instrument=_BTC, interval="1m", as_of=stamp, purpose="research"
+    )
+    assert result.eligibility == "research_only"
+    assert len(result.samples) == 1
+
+
 @pytest.mark.parametrize("same_close", [True, False])
 def test_late_revision_conflicts_on_full_candle(tmp_path: Path, same_close: bool) -> None:
     store = SQLiteFuturesStore(tmp_path / "futures.sqlite")
@@ -76,21 +92,27 @@ def test_late_revision_conflicts_on_full_candle(tmp_path: Path, same_close: bool
     revision_commit = _commit(store, revision, 10)
 
     before = read_futures_close_series(
-        store, instrument=_BTC, interval="1m", as_of=revision_commit - timedelta(microseconds=1)
+        store,
+        instrument=_BTC,
+        interval="1m",
+        purpose="research",
+        as_of=revision_commit - timedelta(microseconds=1),
     )
     assert before.samples[0].value == Decimal("11")
     assert before.samples[0].available_at == first_commit
     assert len(before.variants) == 1
     assert before.samples[0].reference == before.variants[0].reference
 
-    after = read_futures_close_series(store, instrument=_BTC, interval="1m", as_of=revision_commit)
+    after = read_futures_close_series(
+        store, instrument=_BTC, interval="1m", purpose="research", as_of=revision_commit
+    )
     assert after.series == before.series
     assert after.samples[0].quality == "conflict"
     assert after.samples[0].value is None and after.samples[0].available_at == revision_commit
     assert {item.observation.data for item in after.variants} == {initial.data, revision.data}
     assert len({item.reference for item in after.variants}) == 2
     assert after == read_futures_close_series(
-        store, instrument=_BTC, interval="1m", as_of=revision_commit
+        store, instrument=_BTC, interval="1m", purpose="research", as_of=revision_commit
     )
 
     engine = FeatureEngine()
@@ -115,13 +137,17 @@ def test_eligible_only_after_commit_and_isolates_instruments(tmp_path: Path) -> 
     eth_commit = _commit(store, eth, 6)
     assert btc.available_at is not None
     pending = read_futures_close_series(
-        store, instrument=_BTC, interval="1m", as_of=btc.available_at
+        store, instrument=_BTC, interval="1m", purpose="research", as_of=btc.available_at
     )
     assert pending.samples == pending.variants == ()
-    before_eth = read_futures_close_series(store, instrument=_ETH, interval="1m", as_of=btc_commit)
+    before_eth = read_futures_close_series(
+        store, instrument=_ETH, interval="1m", purpose="research", as_of=btc_commit
+    )
     assert before_eth.samples == ()
     same_cut = eth_commit.astimezone(timezone(timedelta(hours=-3)))
-    visible_eth = read_futures_close_series(store, instrument=_ETH, interval="1m", as_of=same_cut)
+    visible_eth = read_futures_close_series(
+        store, instrument=_ETH, interval="1m", purpose="research", as_of=same_cut
+    )
     assert visible_eth.series.instrument == "ETHUSDT"
     assert visible_eth.as_of.isoformat() == eth_commit.isoformat()
     assert visible_eth.samples[0].value == Decimal("10")
@@ -132,6 +158,7 @@ def test_eligible_only_after_commit_and_isolates_instruments(tmp_path: Path) -> 
             store,
             instrument=_BTC.model_copy(update={"quote_asset": "USDC"}),
             interval="1m",
+            purpose="research",
             as_of=eth_commit,
         )
 
@@ -142,12 +169,18 @@ def test_shifted_final_candle_is_rejected_only_after_its_commit(tmp_path: Path) 
     shifted = _row(open_at=_T + timedelta(seconds=30))
     shifted_commit = _commit(store, shifted, 35)
     earlier = read_futures_close_series(
-        store, instrument=_BTC, interval="1m", as_of=shifted_commit - timedelta(microseconds=1)
+        store,
+        instrument=_BTC,
+        interval="1m",
+        purpose="research",
+        as_of=shifted_commit - timedelta(microseconds=1),
     )
     assert len(earlier.samples) == 1
     assert earlier.samples[0].value == Decimal("11")
     with pytest.raises(ValueError, match="outside its UTC cadence"):
-        read_futures_close_series(store, instrument=_BTC, interval="1m", as_of=shifted_commit)
+        read_futures_close_series(
+            store, instrument=_BTC, interval="1m", purpose="research", as_of=shifted_commit
+        )
 
 
 def test_statistics_enrichment_remains_valid_until_statistics_diverge(tmp_path: Path) -> None:
@@ -161,13 +194,15 @@ def test_statistics_enrichment_remains_valid_until_statistics_diverge(tmp_path: 
     first_commit = _commit(store, _row(), 5)
     second_commit = _commit(store, _row(statistics=stats), 6)
     third_commit = _commit(store, _row(statistics=stats.model_copy(update={"trade_count": 4})), 7)
-    enriched = read_futures_close_series(store, instrument=_BTC, interval="1m", as_of=second_commit)
+    enriched = read_futures_close_series(
+        store, instrument=_BTC, interval="1m", purpose="research", as_of=second_commit
+    )
     assert len(enriched.variants) == 2
     assert (
         enriched.samples[0].quality == "valid" and enriched.samples[0].available_at == first_commit
     )
     conflicting = read_futures_close_series(
-        store, instrument=_BTC, interval="1m", as_of=third_commit
+        store, instrument=_BTC, interval="1m", purpose="research", as_of=third_commit
     )
     assert len(conflicting.variants) == 3
     assert conflicting.samples[0].quality == "conflict"
