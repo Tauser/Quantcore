@@ -1,24 +1,51 @@
 # QUANT CORE — handoff
 
-Atualizado em 2026-11-30 (America/Sao_Paulo).
+Atualizado em 2026-12-05 (America/Sao_Paulo).
 
-- **Git** A Fase 1.3, auditada em `a07f9d9`, foi integrada à `main` no
-  merge `3ec326a`. A implementação da Fase 1.4 está em `a033b78` na
-  branch `codex/binance-usdm-futures`. [PR #1](https://github.com/Tauser/Quantcore/pull/1)
-- **Entrega** Contratos v1, catálogo, REST assíncrono, WebSocket supervisionado,
-  CLI e SQLite para perpétuos Binance USD‑M. O namespace aditivo mantém
-  `user_version=3` e o filtro causal exige disponibilidade qualificada.
-  [Contratos](docs/DATA_CONTRACTS.md#derivativos-binance-usdm-v1)
-- **Gate** `.\.venv\Scripts\python.exe scripts/check.py` passou com 176 testes,
-  Ruff, mypy, pip check, 19 perfis e oito referências de skills.
-- **Fase 1.4 observada** Os smokes públicos com BTCUSDT e ETHUSDT gravaram
-  2.598 observações REST qualificadas e 1.312 observações WebSocket, com um
-  evento de liquidação observado por símbolo no smoke final. Integridade
-  SQLite `ok` nas duas execuções. [Status](docs/PROJECT_STATUS.md#fase-14--derivatives-market-data)
-- **Pendências da Fase 1.3** Qualificar registros anteriores à sincronização,
-  validar WAL em runtime corrigido e prolongar a medição de memória. O relato
-  externo de uma hora foi registrado com 68 anomalias de disponibilidade.
-  [Evidência externa](docs/PROJECT_STATUS.md#auditoria-e-operação-real-de-uma-hora)
-- **Operação USD‑M** O histórico REST recupera candles finais por janela. O
-  feed de liquidações tem cobertura amostral. A Fase 1.5 aguarda autorização.
-  [Comandos](README.md#coletar-perpétuos-binance-usdm)
+- Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
+  sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
+- Gate 1.6 aprovado para a transição restrita à F2.1 em branch dependente.
+  Candles Spot seguem bloqueados para consumo confirmatório.
+  [Auditoria](docs/reviews/phase1.6-market-data.md)
+- F2.1 verificada na branch `codex/quantitative-foundation`. O gate passou
+  com 320 testes e o smoke confirmou 110 médias com dados reais.
+  [Auditoria](docs/reviews/phase2.1-quantitative-foundation.md)
+- F2.2 verificada na branch `codex/technical-indicators`. O catálogo tem
+  44 indicadores, gate com 406 testes e smoke de 524 resultados reais.
+  [Auditoria](docs/reviews/phase2.2-technical-indicators.md)
+- F2.3 verificada com 466 testes, 3.528 trades e 379 estados de book.
+  Um teste de reconexão teve timeout sob carga e passou no gate serial.
+  [Validação](docs/reviews/phase2.3-orderflow.md)
+- F2.4 verificada na branch própria. Gate com 486 testes; evidências reais
+  e sintéticas e restrições estão na [auditoria integrada](docs/reviews/phase2.4-integrated.md).
+  Integração com main pendente.
+- F2.5 verificada na branch `codex/quantitative-feature-engine`; consulte
+  o [checkpoint](docs/reviews/phase2.5-feature-engine.md) para realizações e
+  pendências. O [relatório integrado da F2](docs/reviews/phase2-integrated.md)
+  foi aprovado com 772 testes. Próximo: integrar F1.5–F2.5 na `main` e iniciar a F3.1.
+- Em 2026-12-05 o Product Owner aceitou a falta de prova UTC USD-M como
+  limitação ([ADR 0008](docs/adr/0008-limitacao-utc-usdm.md)). USD-M segue
+  `research_only` com bloqueio confirmatório em código; a prova RFC 3161
+  (`utc_timestamp.py`, `utc_window.py`, não commitados) ficou opcional.
+- Uma corrida no certificado USD-M impede comprovar visibilidade histórica
+  por seu timestamp isolado; afeta o consumo confirmatório PIT e as evidências
+  históricas da F2.4. [Achado](docs/reviews/phase2.5-feature-engine.md#achado-causal-em-revisão)
+- OI/funding podem ser recalculados a partir de recibo. Um smoke com relógio
+  público reproduziu o bundle de OI a partir do recibo v2 persistido. A
+  incerteza excedeu a duração entre os marcos sob barreira. Qualificação UTC
+  e identidade da origem continuam pendentes para uso PIT confirmatório.
+- O catálogo executa estatísticas, normalizações, indicadores, trades e
+  OI/funding pelos adaptadores documentados. O book e os trades estão alinhados
+  no DAG. Long/short e liquidações têm replay de pesquisa com recibos, e
+  sete bundles foram reproduzidos com recibos reais. O gate integrado segue pendente. [Motor de features](docs/FEATURE_ENGINE.md)
+- Cortes lógicos persistidos e capturas conjuntas preservam visões locais
+  para pesquisa. A prova UTC dos certificados permanece pendente.
+- Leituras USD-M confirmatórias estão bloqueadas por padrão. O basis de
+  mark/index foi testado em 118 pares com recibos conjuntos para pesquisa.
+- Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
+  mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
+- [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
+  Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
+  escopo indicado.
+- Próxima ação registrada no [estado da execução](docs/execution/STATE.md).
+  Use o [procedimento de retomada](docs/execution/RETOMAR.md).

@@ -16,7 +16,7 @@ O [prompt de origem](INITIAL_PROMPT.md) define os objetivos do produto. Os ident
 - Normalizar timestamps conscientes de fuso para UTC. Manter identificadores, referências de origem e versões suficientes para reproduzir decisões.
 - Usar dados sintéticos apenas em testes explicitamente identificados. Relatórios de mercado devem citar entradas observadas e apontar ausências.
 - Tratar score técnico como score. Qualquer probabilidade publicada exige calibração estatística e evidência.
-- Manter o produto de pesquisa e simulação headless nesta etapa. Entregas futuras dependem dos critérios de saída no [roadmap](ROADMAP.md) e da ordem do [backlog](BACKLOG.md).
+- Manter o produto de pesquisa e simulação headless nesta etapa. Entregas futuras dependem dos critérios de saída no [roadmap](roadmap/ROADMAP.md) e da ordem do [backlog](roadmap/BACKLOG.md).
 
 ## Inteligência multidimensional planejada
 

@@ -1,5 +1,8 @@
 # QUANT CORE — Inicialização e desenvolvimento do projeto
 
+> Registro histórico do prompt de origem. A organização atual, a autorização e
+> as regras de execução estão nas [fontes oficiais](governance/README.md).
+
 ## 1. Sua função
 
 Você atuará como arquiteto-chefe, gerente de engenharia e orquestrador de uma equipe multidisciplinar de agentes especializados.

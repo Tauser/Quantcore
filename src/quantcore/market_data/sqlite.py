@@ -17,6 +17,8 @@ from quantcore.domain.ohlcv import (
     CandleSeries,
     OHLCVCandle,
     OHLCVCandleV2,
+    OHLCVCandleV3,
+    TimedCandle,
     UTCTimestamp,
 )
 
@@ -44,6 +46,7 @@ LATEST_FINAL_SQL = (
 )
 type Series = CandleSeries
 type Disposition = Literal["inserted", "updated", "duplicate", "late", "regression", "conflict"]
+type CandleEvidence = tuple[CandleObservation, datetime | None, str]
 
 
 class CandleStoreError(Exception):
@@ -110,19 +113,24 @@ def _reconcile(
     old_ws = old.provenance.transport == "websocket"
     new_ws = new.provenance.transport == "websocket"
     event = _event_value(new)
-    same = _values(old) == _values(new)
+    same = _values(old) == _values(new) and (
+        old.statistics is None or new.statistics is None or old.statistics == new.statistics
+    )
+    enrichment = same and old.statistics is None and new.statistics is not None
     if event is not None and watermark is not None:
         if event < watermark:
             return ObservationWrite("late", old.is_final and new.is_final and not same)
         if event == watermark:
             if old_ws and same and old.is_final == new.is_final:
-                return ObservationWrite("duplicate")
+                return ObservationWrite("updated" if enrichment else "duplicate")
             if not old_ws and old.is_final and not new.is_final:
                 return ObservationWrite("regression")
             return ObservationWrite("conflict", True)
     if old.is_final and not new.is_final:
         return ObservationWrite("regression")
     if old.is_final and new.is_final:
+        if enrichment:
+            return ObservationWrite("updated")
         if new_ws and not old_ws:
             return ObservationWrite("updated", not same)
         return ObservationWrite("duplicate" if same else "conflict", not same)
@@ -138,7 +146,7 @@ def _reconcile(
 
 
 def _event_value(candle: CandleObservation) -> str | None:
-    if isinstance(candle, OHLCVCandleV2) and candle.event_at is not None:
+    if isinstance(candle, (OHLCVCandleV2, OHLCVCandleV3)) and candle.event_at is not None:
         return _time_value(candle.event_at)
     return None
 
@@ -153,6 +161,25 @@ def _conflict_digest(old: CandleObservation, new: CandleObservation, outcome: st
             ).encode()
         )
     return digest.hexdigest()
+
+
+def _candle_evidence(raw: str, stamp: str | None) -> CandleEvidence:
+    row = _OBSERVATION.validate_json(raw)
+    release = _TIMESTAMP.validate_python(stamp) if stamp else None
+    precommit = row.available_at if isinstance(row, (OHLCVCandleV2, OHLCVCandleV3)) else None
+    event = row.event_at if isinstance(row, (OHLCVCandleV2, OHLCVCandleV3)) else None
+    collected = row.provenance.collected_at
+    if release is not None:
+        status = "qualified"
+    elif not row.is_final:
+        status = "provisional"
+    elif precommit is not None and (
+        precommit < max(row.end_time, collected) or (event is not None and event > collected)
+    ):
+        status = "inconsistent_order"
+    else:
+        status = "clock_unqualified"
+    return row, release, status
 
 
 class SQLiteCandleStore:
@@ -230,6 +257,25 @@ class SQLiteCandleStore:
                     )
                     """)
                 db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS candle_commit_evidence (
+                    venue TEXT NOT NULL, market TEXT NOT NULL, symbol TEXT NOT NULL,
+                    timeframe TEXT NOT NULL, open_time TEXT NOT NULL,
+                    committed_at TEXT NOT NULL,
+                    PRIMARY KEY(venue, market, symbol, timeframe, open_time)
+                ) WITHOUT ROWID
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS candle_final_revisions_v1 (
+                    id INTEGER PRIMARY KEY, venue TEXT NOT NULL, market TEXT NOT NULL,
+                    symbol TEXT NOT NULL, timeframe TEXT NOT NULL, open_time TEXT NOT NULL,
+                    committed_at TEXT, observation TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                CREATE INDEX IF NOT EXISTS candle_final_revisions_series
+                ON candle_final_revisions_v1 (venue, market, symbol, timeframe, id)
+            """)
 
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self._path, timeout=5.0)
@@ -276,13 +322,13 @@ class SQLiteCandleStore:
                 )
         return status
 
-    def write_page(self, candles: Iterable[OHLCVCandle]) -> StoreWrite:
+    def write_page(self, candles: Iterable[OHLCVCandle | OHLCVCandleV3]) -> StoreWrite:
         outcomes = self._write(candles, legacy=True)
         inserted = sum(outcome.disposition == "inserted" for outcome in outcomes)
         updated = sum(outcome.disposition == "updated" for outcome in outcomes)
         return StoreWrite(inserted, updated, len(outcomes) - inserted - updated)
 
-    def write_observations(self, candles: Iterable[OHLCVCandleV2]) -> tuple[ObservationWrite, ...]:
+    def write_observations(self, candles: Iterable[TimedCandle]) -> tuple[ObservationWrite, ...]:
         return self._write(candles, legacy=False)
 
     def _write(
@@ -320,7 +366,7 @@ class SQLiteCandleStore:
                             _conflict_digest(old, candle, outcome.disposition),
                             _time_value(
                                 candle.available_at
-                                if isinstance(candle, OHLCVCandleV2)
+                                if isinstance(candle, (OHLCVCandleV2, OHLCVCandleV3))
                                 else candle.provenance.collected_at
                             ),
                             row[0],
@@ -329,6 +375,22 @@ class SQLiteCandleStore:
                         ),
                     )
                 if outcome.disposition == "updated":
+                    if old.is_final:
+                        db.execute(
+                            f"""
+                            INSERT INTO candle_final_revisions_v1 (
+                                venue, market, symbol, timeframe, open_time, committed_at,
+                                observation
+                            )
+                            SELECT venue, market, symbol, timeframe, open_time, committed_at,
+                                   observation
+                            FROM candles LEFT JOIN candle_commit_evidence
+                            USING (venue, market, symbol, timeframe, open_time)
+                            WHERE {_BY_KEY}
+                        """,
+                            key,
+                        )
+                    db.execute(f"DELETE FROM candle_commit_evidence WHERE {_BY_KEY}", key)
                     db.execute(
                         f"""
                         UPDATE candles SET observation = ?, ws_event_at = COALESCE(?, ws_event_at)
@@ -344,6 +406,95 @@ class SQLiteCandleStore:
                     db.execute(f"UPDATE candles SET ws_event_at = ? WHERE {_BY_KEY}", (event, *key))
                 outcomes.append(outcome)
         return tuple(outcomes)
+
+    def certify_candles(self, candles: Iterable[TimedCandle], committed_at: datetime) -> None:
+        stamp = _time_value(committed_at)
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            for candle in candles:
+                if (
+                    not isinstance(candle, OHLCVCandleV3)
+                    or not candle.clock_qualified
+                    or not candle.is_final
+                    or not candle.end_time
+                    <= candle.provenance.collected_at
+                    <= candle.available_at
+                    <= committed_at
+                    or (
+                        candle.event_at is not None
+                        and candle.event_at > candle.provenance.collected_at
+                    )
+                ):
+                    continue
+                key = _key_values(candle.key)
+                db.execute(
+                    f"""
+                    INSERT INTO candle_commit_evidence SELECT ?, ?, ?, ?, ?, ?
+                    WHERE EXISTS (SELECT 1 FROM candles WHERE {_BY_KEY} AND observation = ?)
+                    ON CONFLICT DO NOTHING
+                """,
+                    (*key, stamp, *key, candle.model_dump_json()),
+                )
+
+    def candle_evidence(
+        self,
+        series: Series,
+        *,
+        as_of: datetime | None = None,
+        after: datetime | None = None,
+        limit: int = 1000,
+    ) -> tuple[CandleEvidence, ...]:
+        """Read current revisions with post-commit evidence or audit legacy wall times."""
+        if type(limit) is not int or not 1 <= limit <= 10000:
+            raise ValueError("invalid candle evidence page size")
+        cursor = _time_value(after) if after is not None else ""
+        qualifiers = (
+            """
+            AND e.committed_at <= ? AND NOT EXISTS (
+                SELECT 1 FROM candle_conflicts AS x
+                WHERE json_extract(x.incoming,'$.key.venue') = c.venue
+                  AND json_extract(x.incoming,'$.key.market') = c.market
+                  AND json_extract(x.incoming,'$.key.symbol') = c.symbol
+                  AND json_extract(x.incoming,'$.key.timeframe') = c.timeframe
+                  AND json_extract(x.incoming,'$.key.open_time') =
+                      json_extract(c.observation,'$.key.open_time')
+            )
+        """
+            if as_of is not None
+            else ""
+        )
+        params = (*series, cursor, *(() if as_of is None else (_time_value(as_of),)), limit)
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                f"""
+                SELECT c.observation, e.committed_at FROM candles AS c
+                LEFT JOIN candle_commit_evidence AS e
+                USING (venue, market, symbol, timeframe, open_time)
+                WHERE {_BY_SERIES} AND c.open_time > ? {qualifiers}
+                ORDER BY c.open_time LIMIT ?
+            """,
+                params,
+            ).fetchall()
+        return tuple(_candle_evidence(raw, stamp) for raw, stamp in rows)
+
+    def archived_candle_evidence(
+        self,
+        series: Series,
+        *,
+        after: int = 0,
+        limit: int = 1000,
+    ) -> tuple[tuple[int, CandleEvidence], ...]:
+        if not 0 <= after <= 2**63 - 1 or not 1 <= limit <= 10000:
+            raise ValueError("invalid archived candle page bounds")
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                f"""
+                SELECT id, observation, committed_at FROM candle_final_revisions_v1
+                WHERE {_BY_SERIES} AND id > ? ORDER BY id LIMIT ?
+            """,
+                (*series, after, limit),
+            ).fetchall()
+        return tuple((identifier, _candle_evidence(raw, stamp)) for identifier, raw, stamp in rows)
 
     def read_series(
         self,

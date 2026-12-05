@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from quantcore.domain.ohlcv import OHLCVCandle, OHLCVCandleV2
+from quantcore.domain.ohlcv import OHLCVCandle, OHLCVCandleV2, OHLCVCandleV3
 from quantcore.market_data.binance import (
     EPOCH,
     MILLISECOND,
@@ -106,7 +106,7 @@ def observation(
     final: bool = False,
     close: str = PRICE,
     received: int = 400,
-) -> OHLCVCandleV2:
+) -> OHLCVCandleV3:
     result = normalize_message(
         frame(opening, event, final=final, close=close), STREAMS, at(received)
     )
@@ -116,7 +116,7 @@ def observation(
 
 def rest(opening: int, *, close: str = PRICE) -> OHLCVCandle:
     values = observation(opening, opening + 60, final=True, close=close).model_dump(
-        exclude={"schema_version", "event_at", "available_at", "provenance"}
+        exclude={"schema_version", "event_at", "available_at", "provenance", "clock_qualified"}
     )
     return OHLCVCandle.model_validate(
         values
@@ -140,7 +140,8 @@ def test_normalization_preserves_exact_prices_finality_and_independent_clocks() 
     assert final.key.open_time == START and final.end_time == at(60)
     assert final.event_at == at(62)
     assert final.provenance.collected_at == at(53) and final.available_at == at(54)
-    assert OHLCVCandleV2.model_validate_json(final.model_dump_json()) == final
+    assert OHLCVCandleV3.model_validate_json(final.model_dump_json()) == final
+    assert final.statistics and final.statistics.trade_count > 0
 
 
 @pytest.mark.parametrize(
@@ -559,7 +560,7 @@ async def test_stop_drains_buffered_frames_and_cancels_rest_wait(tmp_path: Path)
             stop.set()
     assert closed and collector.metrics.candles_processed == 49
     (row,) = store.read_series(*STREAM.series)
-    assert isinstance(row, OHLCVCandleV2) and row.event_at == at(49)
+    assert isinstance(row, OHLCVCandleV3) and row.event_at == at(49)
 
 
 async def test_retry_after_is_shared_by_rest_clients() -> None:

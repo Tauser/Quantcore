@@ -10,6 +10,7 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     PlainSerializer,
     PlainValidator,
     field_validator,
@@ -84,6 +85,22 @@ PositivePrice = Annotated[ExactDecimal, AfterValidator(_positive_price)]
 NonnegativeVolume = Annotated[ExactDecimal, AfterValidator(_nonnegative_volume)]
 
 
+class KlineStatistics(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True, hide_input_in_errors=True)
+
+    schema_version: Literal[1] = 1
+    quote_volume: NonnegativeVolume
+    trade_count: Annotated[int, Field(ge=0)]
+    taker_buy_base_volume: NonnegativeVolume
+    taker_buy_quote_volume: NonnegativeVolume
+
+    @model_validator(mode="after")
+    def validate_quote_volume(self) -> Self:
+        if self.taker_buy_quote_volume > self.quote_volume:
+            raise ValueError("taker buy quote volume exceeds total volume")
+        return self
+
+
 class CandleKey(BaseModel):
     """Identity shared across deliveries and revisions of one candle window."""
 
@@ -154,6 +171,7 @@ class _OHLCV(BaseModel):
     volume: NonnegativeVolume
     is_final: bool
     provenance: CandleProvenance
+    statistics: KlineStatistics | None = None
 
     @model_validator(mode="after")
     def validate_observation(self) -> Self:
@@ -162,6 +180,8 @@ class _OHLCV(BaseModel):
             raise ValueError("candle window duration must match its timeframe")
         if self.low > min(self.open, self.close) or self.high < max(self.open, self.close):
             raise ValueError("open and close prices must be within the low and high prices")
+        if self.statistics is not None and self.statistics.taker_buy_base_volume > self.volume:
+            raise ValueError("taker buy base volume exceeds total volume")
         return self
 
     def _validate_collection_time(self) -> None:
@@ -180,10 +200,9 @@ class OHLCVCandle(_OHLCV):
         return self
 
 
-class OHLCVCandleV2(_OHLCV):
+class _TimedOHLCV(_OHLCV):
     """OHLCV with independent exchange, receipt and processing clocks."""
 
-    schema_version: Literal["2"] = "2"
     event_at: UTCTimestamp | None
     available_at: UTCTimestamp
 
@@ -201,5 +220,15 @@ class OHLCVCandleV2(_OHLCV):
         return self
 
 
-type CandleObservation = OHLCVCandle | OHLCVCandleV2
+class OHLCVCandleV2(_TimedOHLCV):
+    schema_version: Literal["2"] = "2"
+
+
+class OHLCVCandleV3(_TimedOHLCV):
+    schema_version: Literal["3"] = "3"
+    clock_qualified: bool = False
+
+
+type TimedCandle = OHLCVCandleV2 | OHLCVCandleV3
+type CandleObservation = OHLCVCandle | TimedCandle
 type CandleSeries = tuple[str, str, str, str]
