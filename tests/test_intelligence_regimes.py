@@ -3,10 +3,12 @@
 import math
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
+from itertools import pairwise
 
 import pytest
 from pydantic import ValidationError
 
+from quantcore.intelligence.engine import Finding, classify
 from quantcore.intelligence.evidence import EvidenceInput, MarketEvidence
 from quantcore.intelligence.regime_levels import (
     LevelsConfig,
@@ -17,6 +19,7 @@ from quantcore.intelligence.regime_levels import (
 )
 from quantcore.intelligence.regime_mtf import combine_trends
 from quantcore.intelligence.regime_trend import (
+    TREND,
     MomentumConfig,
     TrendConfig,
     classify_momentum,
@@ -195,6 +198,28 @@ def test_trend_warm_up_and_conflicting_rules() -> None:
     assert "adx_trend_vs_efficiency_range" in result.contradictions
 
 
+def test_trend_regime_change_passes_through_transition_with_lag() -> None:
+    path = bars(RISING[:40] + [139 - i for i in range(1, 41)])
+    states = [
+        classify_trend(path[: i + 1], SERIES, STEP, path[i].available_at).state
+        for i in range(len(path))
+    ]
+    first_valid = next(i for i, state in enumerate(states) if state != "unknown")
+    assert first_valid == TrendConfig().required - 1
+    assert set(states[first_valid:40]) == {"uptrend"}
+    first_down = states.index("downtrend")
+    assert first_down > 40 and "transition" in states[40:first_down]
+    assert set(states[first_down:]) == {"downtrend"}
+    assert all({left, right} != {"uptrend", "downtrend"} for left, right in pairwise(states))
+
+
+def test_undeclared_state_is_rejected_before_publication() -> None:
+    path = bars(RISING)
+    segment = visible_segment(path, SERIES, STEP, cutoff(path), required=1, stale_after=2)
+    with pytest.raises(RuntimeError, match="undeclared state"):
+        classify(segment, TREND, TrendConfig(), lambda _: Finding("bullish", "x", {}))
+
+
 def test_trend_flat_prices_are_a_domain_abstention() -> None:
     path = bars([100] * 40, spread=D(0))
     result = classify_trend(path, SERIES, STEP, cutoff(path))
@@ -237,7 +262,7 @@ def _zigzag(amplitudes: list[int]) -> list[D]:
 
 
 def test_volatility_rank_detects_high_and_low_without_future_values() -> None:
-    config = VolatilityConfig(atr_period=3, history=20, min_history=10)
+    config = VolatilityConfig(atr_period=3, history=20, min_history=10, transition_lag=1)
     calm_then_wild = bars(_zigzag([1] * 30 + [40] * 3))
     high = classify_volatility(calm_then_wild, SERIES, STEP, cutoff(calm_then_wild), config)
     assert high.state == "high" and high.measurement("rank") == 1
@@ -245,6 +270,32 @@ def test_volatility_rank_detects_high_and_low_without_future_values() -> None:
     low = classify_volatility(wild_then_calm, SERIES, STEP, cutoff(wild_then_calm), config)
     assert low.state == "low"
     short = bars(_zigzag([1] * 10))
+    assert classify_volatility(short, SERIES, STEP, cutoff(short), config).quality == "warm_up"
+    # A later bar that is not yet available cannot change the rank at the cutoff.
+    late = bars(_zigzag([1] * 30 + [40] * 4))
+    hidden = late[:-1] + (late[-1].model_copy(update={"available_at": cutoff(late) + STEP}),)
+    replay = classify_volatility(hidden, SERIES, STEP, cutoff(late), config)
+    assert replay.state == high.state and replay.measurement("rank") == high.measurement("rank")
+
+
+def test_volatility_band_change_is_a_transition() -> None:
+    config = VolatilityConfig(atr_period=3, history=20, min_history=10, transition_lag=3)
+    cases = {
+        "transition": [1] * 30 + [40] * 3,  # normal three bars earlier, high now
+        "high": [1] * 30 + [40] * 10,  # high both now and three bars earlier
+        "normal": [1] * 36,
+    }
+    for state, amplitudes in cases.items():
+        path = bars(_zigzag(amplitudes))
+        result = classify_volatility(path, SERIES, STEP, cutoff(path), config)
+        assert result.state == state
+    cooling = bars(_zigzag([1] * 20 + [40] * 20))
+    result = classify_volatility(cooling, SERIES, STEP, cutoff(cooling), config)
+    assert result.state == "transition"
+    assert result.measurement("previous_rank") >= config.high_rank > result.measurement("rank")
+    assert "band high 3 bars earlier" in result.explanation
+    # The lagged rank needs its own full history before any state is published.
+    short = bars(_zigzag([1] * 16))
     assert classify_volatility(short, SERIES, STEP, cutoff(short), config).quality == "warm_up"
 
 
@@ -262,7 +313,7 @@ def test_pivot_is_unknown_until_its_confirmation_bar_is_available() -> None:
     before = classify_levels(path[:7], SERIES, STEP, path[6].available_at, config)
     after = classify_levels(path[:8], SERIES, STEP, path[7].available_at, config)
     assert before.state == "no_levels"
-    assert after.state == "partial_levels" or after.state == "between_levels"
+    assert after.state == "partial_levels"
     assert after.measurement("nearest_resistance") == D("110.5")
     delayed = bars(PEAK, delay=timedelta(seconds=30))
     pending = classify_levels(delayed[:8], SERIES, STEP, delayed[7].end_at, config)
@@ -286,6 +337,19 @@ def test_breakout_retest_and_failure_sequence() -> None:
     assert classify_breakout(flat, SERIES, STEP, cutoff(flat), config).quality == "insufficient"
 
 
+def test_breakout_mirror_below_a_confirmed_support() -> None:
+    config = LevelsConfig(pivot_span=3, tolerance=D(0))
+    trough = [300 - close for close in PEAK[:9]]
+    cases = {
+        "breakout_down": [188],
+        "retest_down": [188, 190, 189],
+        "failed_breakout_down": [188, 192],
+    }
+    for state, tail in cases.items():
+        path = bars(trough + tail, spread=D(0))
+        assert classify_breakout(path, SERIES, STEP, cutoff(path), config).state == state
+
+
 def test_bearish_divergence_uses_confirmed_pivots_only() -> None:
     climb = [100 + 3 * i for i in range(16)]  # strong rise into first peak at 145
     second = [140, 136, 134, 138, 142, 146, 147, 147.5, 148]
@@ -297,6 +361,11 @@ def test_bearish_divergence_uses_confirmed_pivots_only() -> None:
     assert result.measurement("high_price_change") > 0 > result.measurement("high_rsi_change")
     early = classify_divergence(path[:-2], SERIES, STEP, path[-3].available_at, config)
     assert early.state != "bearish"
+    # The price mirror swaps highs and lows and maps RSI to 100 - RSI.
+    mirror = bars([D(400) - D(str(v)) for v in climb + second + after], spread=D(0))
+    bullish = classify_divergence(mirror, SERIES, STEP, cutoff(mirror), config)
+    assert bullish.state == "bullish"
+    assert bullish.measurement("low_price_change") < 0 < bullish.measurement("low_rsi_change")
 
 
 # --- multi-timeframe and sensitivity --------------------------------------------------
@@ -324,6 +393,8 @@ def test_multi_timeframe_alignment_conflict_and_abstention() -> None:
         combine_trends([fast_up, fast_up], at)
     with pytest.raises(ValueError, match="at least two"):
         combine_trends([fast_up], at)
+    with pytest.raises(ValueError, match="method versions"):
+        combine_trends([fast_up, slow_up.model_copy(update={"method_version": "2"})], at)
 
 
 def test_threshold_sensitivity_records_state_changes_and_invalid_configs() -> None:

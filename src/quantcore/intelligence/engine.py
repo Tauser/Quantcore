@@ -23,9 +23,12 @@ _CONTEXT = Context(prec=PRECISION, rounding=ROUND_HALF_EVEN)
 
 @dataclass(frozen=True, slots=True)
 class Method:
+    """Engine identity, its closed state vocabulary and how long evidence stays current."""
+
     family: str
     name: str
     version: str
+    states: frozenset[str]
     validity_bars: int = 2
 
 
@@ -101,6 +104,8 @@ def classify(
             return _evidence(segment, method, config, "insufficient", None, f"abstained: {exc}")
         except ValueError as exc:
             return _evidence(segment, method, config, "domain", None, f"abstained: {exc}")
+    if finding.state not in method.states:
+        raise RuntimeError(f"{method.name} produced an undeclared state: {finding.state}")
     return _evidence(segment, method, config, "valid", finding, "")
 
 

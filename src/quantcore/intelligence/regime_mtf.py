@@ -12,6 +12,7 @@ from quantcore.intelligence.regime_trend import TREND
 
 METHOD = "trend-multi-timeframe"
 VERSION = "1"
+STATES = frozenset({"aligned_up", "aligned_down", "range", "mixed"})
 _TIMESTAMP = TypeAdapter[datetime](UTCTimestamp)
 _DIRECTION = {"uptrend": 1, "downtrend": -1, "range": 0}
 
@@ -28,6 +29,8 @@ def combine_trends(evidence: Sequence[MarketEvidence], as_of: datetime) -> Marke
         raise ValueError("multi-timeframe combination needs at least two horizons")
     if any(item.family != TREND.family or item.method != TREND.name for item in evidence):
         raise ValueError("only trend evidence of one method can be combined")
+    if len({item.method_version for item in evidence}) != 1:
+        raise ValueError("trend evidence of different method versions cannot be combined")
     if len({(item.instrument, item.market) for item in evidence}) != 1:
         raise ValueError("horizons must describe one instrument and market")
     if len({item.horizon for item in evidence}) != len(evidence):
@@ -51,7 +54,7 @@ def combine_trends(evidence: Sequence[MarketEvidence], as_of: datetime) -> Marke
         "horizon": ordered[-1].horizon,
         "as_of": cutoff,
         "inputs": inputs,
-        "parameters": (("horizons", ",".join(labels)), ("trend_method", TREND.version)),
+        "parameters": (("horizons", ",".join(labels)), ("trend_method", ordered[0].method_version)),
         "references": references,
     }
     if not all(usable):

@@ -17,11 +17,17 @@ from quantcore.quantitative.indicator_averages import smooth
 from quantcore.quantitative.indicator_types import IndicatorBar, WarmUp
 from quantcore.quantitative.indicator_volatility import true_range
 
-VOLATILITY = Method("volatility", "volatility-atr-rank", "1")
+VOLATILITY = Method(
+    "volatility", "volatility-atr-rank", "2", frozenset({"low", "normal", "high", "transition"})
+)
 
 
 class VolatilityConfig(BaseModel):
-    """Rank of the latest ATR% among the preceding ``history`` values only."""
+    """Rank of the latest ATR% among the preceding ``history`` values only.
+
+    ``transition_lag`` compares the current band with the band ``lag`` bars earlier,
+    each ranked against its own preceding history; a band change is ``transition``.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -30,6 +36,7 @@ class VolatilityConfig(BaseModel):
     min_history: Annotated[int, Field(gt=1)] = 30
     low_rank: ExactDecimal = Decimal("0.20")
     high_rank: ExactDecimal = Decimal("0.80")
+    transition_lag: Annotated[int, Field(gt=0)] = 5
 
     @model_validator(mode="after")
     def validate_ranks(self) -> Self:
@@ -41,7 +48,14 @@ class VolatilityConfig(BaseModel):
 
     @property
     def required(self) -> int:
-        return self.atr_period + 1 + self.min_history
+        return self.atr_period + 1 + self.min_history + self.transition_lag
+
+    def band(self, rank: Decimal) -> str:
+        if rank <= self.low_rank:
+            return "low"
+        if rank >= self.high_rank:
+            return "high"
+        return "normal"
 
 
 def atr_percent_series(bars: tuple[IndicatorBar, ...], period: int) -> tuple[Decimal, ...]:
@@ -61,29 +75,36 @@ def midrank(value: Decimal, history: tuple[Decimal, ...]) -> Decimal:
     return (Decimal(below) + Decimal(ties) / 2) / len(history)
 
 
+def _ranked(
+    series: tuple[Decimal, ...], end: int, config: VolatilityConfig
+) -> tuple[Decimal, tuple[Decimal, ...]]:
+    """Rank of ``series[end - 1]`` among at most ``history`` values strictly before it."""
+
+    history = series[max(0, end - 1 - config.history) : end - 1]
+    if len(history) < config.min_history:
+        raise WarmUp("volatility rank history is incomplete")
+    return midrank(series[end - 1], history), history
+
+
 def _rule(config: VolatilityConfig) -> Callable[[Segment], Finding]:
     def rule(segment: Segment) -> Finding:
         series = atr_percent_series(segment.bars, config.atr_period)
-        history = series[-(config.history + 1) : -1]
-        if len(history) < config.min_history:
-            raise WarmUp("volatility rank history is incomplete")
         current = series[-1]
-        rank = midrank(current, history)
-        if rank <= config.low_rank:
-            state = "low"
-        elif rank >= config.high_rank:
-            state = "high"
-        else:
-            state = "normal"
+        rank, history = _ranked(series, len(series), config)
+        previous_rank, _ = _ranked(series, len(series) - config.transition_lag, config)
+        band, previous_band = config.band(rank), config.band(previous_rank)
+        state = band if band == previous_band else "transition"
         return Finding(
             state=state,
             explanation=(
                 f"ATR% {current:.4f} ranks {rank:.3f} among {len(history)} prior values; "
-                f"thresholds {config.low_rank}/{config.high_rank}"
+                f"thresholds {config.low_rank}/{config.high_rank}; band {previous_band} "
+                f"{config.transition_lag} bars earlier (rank {previous_rank:.3f}), now {band}"
             ),
             measurements={
                 "atr_percent": (current, "%"),
                 "rank": (rank, "1"),
+                "previous_rank": (previous_rank, "1"),
                 "history_count": (Decimal(len(history)), "count"),
                 "history_median": (sorted(history)[len(history) // 2], "%"),
             },

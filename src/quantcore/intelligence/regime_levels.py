@@ -20,9 +20,30 @@ from quantcore.quantitative.contracts import SeriesId
 from quantcore.quantitative.indicator_momentum import rsi_series
 from quantcore.quantitative.indicator_types import IndicatorBar, MissingInput
 
-LEVELS = Method("levels", "levels-confirmed-pivots", "1")
-BREAKOUT = Method("breakout", "breakout-retest-pivots", "1")
-DIVERGENCE = Method("divergence", "divergence-rsi-pivots", "1")
+LEVELS = Method(
+    "levels",
+    "levels-confirmed-pivots",
+    "1",
+    frozenset(
+        {"no_levels", "between_levels", "above_resistances", "below_supports", "partial_levels"}
+    ),
+)
+BREAKOUT = Method(
+    "breakout",
+    "breakout-retest-pivots",
+    "1",
+    frozenset(
+        {"no_breakout"}
+        | {f"{phase}_{side}" for phase in ("breakout", "retest") for side in ("up", "down")}
+        | {f"failed_breakout_{side}" for side in ("up", "down")}
+    ),
+)
+DIVERGENCE = Method(
+    "divergence",
+    "divergence-rsi-pivots",
+    "1",
+    frozenset({"none", "bearish", "bullish", "conflicting"}),
+)
 type Phase = Literal["none", "breakout", "retest", "failed"]
 
 

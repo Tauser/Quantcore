@@ -20,8 +20,18 @@ from quantcore.quantitative import indicator_momentum, indicator_trend
 from quantcore.quantitative.contracts import SeriesId
 from quantcore.quantitative.indicator_types import IndicatorBar
 
-TREND = Method("trend", "trend-adx-efficiency", "1")
-MOMENTUM = Method("momentum", "momentum-rsi-roc", "1")
+TREND = Method(
+    "trend",
+    "trend-adx-efficiency",
+    "1",
+    frozenset({"uptrend", "downtrend", "range", "transition"}),
+)
+MOMENTUM = Method(
+    "momentum",
+    "momentum-rsi-roc",
+    "1",
+    frozenset({"positive", "negative", "neutral", "transition"}),
+)
 _HUNDRED = Decimal(100)
 
 
