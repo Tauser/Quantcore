@@ -22,7 +22,7 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 - F2.5 verificada na branch `codex/quantitative-feature-engine`; consulte
   o [checkpoint](docs/reviews/phase2.5-feature-engine.md) para realizações e
   pendências. O [relatório integrado da F2](docs/reviews/phase2-integrated.md)
-  foi aprovado com 772 testes. Próximo: integrar F1.5–F2.5 na `main` e iniciar a F3.1.
+  foi aprovado com 772 testes. A integração na `main` foi concluída e a F3.1 começou.
 - Em 2026-12-05 o Product Owner aceitou a falta de prova UTC USD-M como
   limitação ([ADR 0008](docs/adr/0008-limitacao-utc-usdm.md)). USD-M segue
   `research_only` com bloqueio confirmatório em código; a prova RFC 3161
@@ -44,6 +44,13 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   mark/index foi testado em 118 pares com recibos conjuntos para pesquisa.
 - Intervalos de relógio declarados têm cálculo exato e vínculo ao resultado,
   mas ainda são condicionais e não comprovam visibilidade UTC ou cobertura.
+- F1.5–F2.5 integradas na `main` em 2026-12-05 (PRs #2 a #7, `4fede53`).
+- F3.1 iniciada na `main`: contrato de evidência e
+  classificadores de tendência, momentum, volatilidade, níveis, rompimento,
+  divergência e multi-timeframe, com testes sintéticos e smoke Spot de
+  pesquisa. Gate no Windows aprovado em 2026-12-05 (751 testes rastreados);
+  revisão independente pendente.
+  [Checkpoint](docs/reviews/phase3.1-regimes.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

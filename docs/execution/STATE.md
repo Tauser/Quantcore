@@ -9,8 +9,16 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 - **Gate da migração** `scripts/check.py` no venv do Windows, Python 3.14.4.
   Ruff lint e formato, mypy, 196 testes, pip check e validação estática de 19
   perfis e oito skills aprovados. [Auditoria](../reviews/manager-pack-migration.md)
-- **Branch atual** `codex/quantitative-feature-engine`, a partir da F2.4
-  em `0c55d83`, confirmada no origin.
+- **Integração F1.5–F2.5** Concluída em 2026-12-05 pelos PRs #2 a #7. A `main`
+  está em `4fede53` no origin e o gate na `main` passou com 772 testes.
+- **Branch atual** `main`, a partir de `4fede53`, para a F3.1.
+- **F3.1 em andamento** Primeiro recorte implementado: contrato de evidência
+  versionado e classificadores de tendência, momentum, volatilidade, níveis,
+  rompimento/reteste, divergência e multi-timeframe. Testes sintéticos e smoke
+  Spot de pesquisa registrados no [checkpoint](../reviews/phase3.1-regimes.md).
+  Gate no Windows aprovado em 2026-12-05 (Python 3.14.4; Ruff, mypy em 92
+  arquivos, 751 testes rastreados ok, 791 com os utc_* não rastreados, e pip
+  check). A revisão independente está pendente.
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -20,9 +28,10 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Integrar as branches F1.5–F2.5 na `main` e então iniciar a F3.1.
-  **Histórico da ação anterior** Qualificar fonte UTC verificável ficou
-  opcional no backlog.
+- **Próxima ação** Fazer a revisão independente da F3.1 e o smoke USD-M. Correlação, rotação e dominância
+  seguem bloqueadas até haver fonte e universo elegíveis.
+  **Histórico** A integração de F1.5–F2.5 na `main` foi concluída. Qualificar
+  fonte UTC verificável ficou opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
   As leituras confirmatórias USD-M estão bloqueadas por padrão. Long/short e liquidações foram
   reproduzidos em sete bundles a partir de recibos reais.
@@ -74,13 +83,14 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 
 | ID | Estado | Git | Gate e evidência | Pendência |
 | --- | --- | --- | --- | --- |
-| 00.0–01.4 | integrated | `main` em `aa36d77` no baseline | [Histórico](../PROJECT_STATUS.md) | Limites registrados no histórico |
-| 01.5 | verified | `452a0f2` no origin | [Checkpoint](BASELINE-F1.5.md) | Integração com main pendente após auditoria causal |
+| 00.0–01.4 | integrated | `main` (baseline `aa36d77`) | [Histórico](../PROJECT_STATUS.md) | Limites registrados no histórico |
+| 01.5 | integrated | `main` em `4fede53` (PR #2) | [Checkpoint](BASELINE-F1.5.md) | Limites registrados no checkpoint |
 | Gerência | verified | `ab46708` no origin | [Auditoria](../reviews/manager-pack-migration.md) | Pasta original apta para remoção |
-| 01.6 | verified (transição restrita) | `ccd756a` no origin | [Auditoria](../reviews/phase1.6-market-data.md) | Consumo confirmatório limitado a USD‑M final qualificado |
-| 02.1 | verified | `codex/quantitative-foundation` | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | Dependente da branch de microestrutura |
-| 02.2 | verified | `codex/technical-indicators` | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | Branch dependente da F2.1 |
-| 02.3 | verified | `codex/orderflow-microstructure-metrics` | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
-| 02.4 | verified (PIT histórico sob revisão) | `codex/derivatives-quantitative-metrics` | [Gate integrado](../reviews/phase2.4-integrated.md) | Corrida do certificado USD-M sob revisão; integração com main pendente |
-| 02.5 | verified (USD-M `research_only`, ADR 0008) | `codex/quantitative-feature-engine` | [Checkpoint](../reviews/phase2.5-feature-engine.md) · [Relatório F2](../reviews/phase2-integrated.md) | Integração com main pendente; PIT USD-M aceito como limitação (ADR 0008) |
-| 03.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 01.6 | integrated (transição restrita) | `main` em `4fede53` (PR #2) | [Auditoria](../reviews/phase1.6-market-data.md) | Consumo confirmatório limitado a USD‑M final qualificado |
+| 02.1 | integrated | `main` em `4fede53` (PR #3) | [Auditoria](../reviews/phase2.1-quantitative-foundation.md) | — |
+| 02.2 | integrated | `main` em `4fede53` (PR #4) | [Gate e catálogo](../reviews/phase2.2-technical-indicators.md) | — |
+| 02.3 | integrated | `main` em `4fede53` (PR #5) | [Gate integrado](../reviews/phase2.3-orderflow.md) | Cobertura amostral e limites registrados |
+| 02.4 | integrated (PIT histórico USD-M limitado, ADR 0008) | `main` em `4fede53` (PR #6) | [Gate integrado](../reviews/phase2.4-integrated.md) | Evidências históricas USD-M só para pesquisa |
+| 02.5 | integrated (USD-M `research_only`, ADR 0008) | `main` em `4fede53` (PR #7) | [Checkpoint](../reviews/phase2.5-feature-engine.md) · [Relatório F2](../reviews/phase2-integrated.md) | PIT USD-M aceito como limitação (ADR 0008) |
+| 03.1 | in_progress (primeiro recorte implemented; gate Windows ok 2026-12-05, Python 3.14.4, 751 testes) | `main` | [Checkpoint](../reviews/phase3.1-regimes.md) | Revisão independente, smoke USD-M; correlação/rotação/dominância bloqueadas |
+| 03.2–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
