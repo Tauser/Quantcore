@@ -14,14 +14,14 @@ from quantcore.quantitative.rolling import RollingWindow
 
 _STEP = timedelta(minutes=1)
 _WINDOW = 5
-_CUTOFF = datetime.fromisoformat("2026-11-30T15:40:07.843205Z")
+AUDITED_CUTOFF = datetime.fromisoformat("2026-11-30T15:40:07.843205Z")
 _QUALIFIED = {
     "e9bb5acfee4ae3b07ac9b9b0aaa091ed81450ab51a30fed26cee11b02cb243b1": "BTCUSDT",
     "001591327897e3dd47a75d9e3d91fb3e70974778b7bb3b6df05862c75c09765b": "ETHUSDT",
 }
 
 
-def smoke(path: Path) -> dict[str, object]:
+def read_audited_snapshot(path: Path) -> tuple[list[FuturesObservation], str]:
     raw = path.read_bytes()
     digest = sha256(raw).hexdigest()
     symbol = _QUALIFIED.get(digest)
@@ -33,6 +33,12 @@ def smoke(path: Path) -> dict[str, object]:
     instrument = rows[0].instrument
     if instrument.symbol != symbol:
         raise ValueError("snapshot instrument differs from the 1.6 audit")
+    return rows, digest
+
+
+def smoke(path: Path) -> dict[str, object]:
+    rows, digest = read_audited_snapshot(path)
+    instrument = rows[0].instrument
     series = SeriesId(
         venue="binance",
         market="usd-m-futures",
@@ -54,7 +60,7 @@ def smoke(path: Path) -> dict[str, object]:
             or row.resource != series.source
             or str(candle.schema_version) != series.version
             or row.committed_at is None
-            or row.committed_at > _CUTOFF
+            or row.committed_at > AUDITED_CUTOFF
         ):
             raise ValueError("snapshot mixes series or lacks eligible final candles")
         samples.append(
@@ -69,7 +75,7 @@ def smoke(path: Path) -> dict[str, object]:
         raise ValueError("snapshot lacks contiguous minute coverage")
     parameters = MetricParameters(window_size=_WINDOW, min_samples=_WINDOW, step=_STEP)
     rolling = RollingWindow("mean", (series,), parameters)
-    results = [rolling.advance(sample, as_of=_CUTOFF) for sample in samples]
+    results = [rolling.advance(sample, as_of=AUDITED_CUTOFF) for sample in samples]
     if any(result.quality != "warm_up" for result in results[: _WINDOW - 1]):
         raise ValueError("unexpected warm-up outcome")
     for end, result in enumerate(results[_WINDOW - 1 :], start=_WINDOW):
@@ -82,7 +88,7 @@ def smoke(path: Path) -> dict[str, object]:
     return {
         "instrument": instrument.symbol,
         "mode": "historical_rest_snapshot",
-        "cutoff": _CUTOFF.isoformat(),
+        "cutoff": AUDITED_CUTOFF.isoformat(),
         "sha256": digest,
         "candles": len(rows),
         "verified_means": len(rows) - _WINDOW + 1,
