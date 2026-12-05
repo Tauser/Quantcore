@@ -146,3 +146,29 @@ def expires(window_end: datetime, step: timedelta, bars: int) -> datetime:
     """Evidence stays current until ``bars`` further intervals could have closed."""
 
     return window_end + step * bars
+
+
+def overlapping_evidence(
+    evidence: tuple[MarketEvidence, ...],
+) -> tuple[tuple[int, int], ...]:
+    """Index pairs that consumed the same observation population over overlapping time.
+
+    Series match on venue, market, instrument and source, so trades and aggregate
+    trades of one instrument (one execution population) overlap. A fusion step must
+    not count such pairs as independent evidence.
+    """
+
+    def key(item: EvidenceInput) -> tuple[str, str, str, str]:
+        series = item.series
+        return series.venue, series.market, series.instrument, series.source
+
+    pairs = []
+    for left in range(len(evidence)):
+        for right in range(left + 1, len(evidence)):
+            if any(
+                key(a) == key(b) and a.window_start < b.window_end and b.window_start < a.window_end
+                for a in evidence[left].inputs
+                for b in evidence[right].inputs
+            ):
+                pairs.append((left, right))
+    return tuple(pairs)
