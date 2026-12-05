@@ -163,8 +163,10 @@ arquivo SQLite local. O mesmo arquivo pode conter o namespace Spot.
   com mínimo de 60 s e janela sobreposta. Ambos têm padrão de 300 s.
   `--metrics-seconds` controla os relatórios periódicos.
 - O namespace de derivativos mantém observações parciais e qualificações
-  temporais para auditoria. O consumo causal usa a consulta
-  `confirmable_as_of`. [Contratos e limites](docs/DATA_CONTRACTS.md#derivativos-binance-usdm-v1)
+  temporais para auditoria. Use `research_as_of` para reproduzir os certificados
+  armazenados. A consulta `confirmable_as_of` exige prova de visibilidade
+  histórica em UTC e permanece bloqueada.
+  [Contratos e limites](docs/DATA_CONTRACTS.md#derivativos-binance-usdm-v1)
 
 ## Coletar e consultar microestrutura Binance
 
@@ -205,7 +207,7 @@ um mercado e aceita mais de um símbolo.
 ```powershell
 .\.venv\Scripts\python.exe -m quantcore.market_data.microstructure audit-spot-candles --db .artifacts/audit-1.6/market-soak.sqlite3 --symbol BTC/USDT --timeframe 1m --limit 1000
 .\.venv\Scripts\python.exe -m quantcore.market_data.microstructure audit-spot-candles --db .artifacts/audit-1.6/market-soak.sqlite3 --symbol BTC/USDT --timeframe 1m --archive-after 0
-.\.venv\Scripts\python.exe -m quantcore.market_data.futures read --db futures.sqlite --symbol BTCUSDT --as-of 2026-11-30T14:00:00Z
+.\.venv\Scripts\python.exe -m quantcore.market_data.futures read --db futures.sqlite --symbol BTCUSDT --as-of 2026-11-30T14:00:00Z --research-only
 ```
 
 A saída de métricas vai para stderr e o relatório final para stdout.

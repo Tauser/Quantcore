@@ -222,3 +222,28 @@ Comparar lotes e atualizações incrementais a referências independentes. Usar 
 A Fase 3 usará resultados validados para regimes, tendência, mudanças de volatilidade, suportes e resistências, rompimentos, anomalias de volume, correlação, rotação de capital, dominância, liquidez, desequilíbrio do book e análise multi-timeframe. Alinhar séries por disponibilidade e usar observações finalizadas quando a regra exigir. Relatar a cobertura quando algum insumo necessário faltar.
 
 Modelos de aprendizado de máquina, quando justificados, exigem versão das features, baseline, validação temporal, auditoria de leakage e evidência fora da amostra.
+
+## Métricas de derivativos F2.4
+
+O catálogo v1 em `quantcore.quantitative.derivatives_registry.REGISTRY`
+registra fórmulas, unidades, cobertura e funções. Os métodos recebem
+observações qualificadas e referências. O chamador garante conjunto
+completo de revisões para o corte, janela e fonte. A leitura
+`SQLiteFuturesStore.audit_series_as_of` expõe as variantes duráveis por
+série para diagnosticar conflitos antes do cálculo.
+
+| Família | Semântica e fórmulas |
+| --- | --- |
+| OI | Quantidade base, valor quote publicado quando existente, delta absoluto e relativo, acumulado desde a primeira amostra, média, Z-score e percentil R7. Nocional derivado multiplica quantidade base por preço mark/index anterior, com tolerância explícita. Volume/OI divide volume quote pelo nocional quote. |
+| Funding | Anunciado e aplicado são populações separadas. Delta, média, desvio populacional, Z-score, percentil e persistência de sinal usam a série selecionada. Soma de taxas é disponível somente para aplicado. O pareamento exige mesmo instrumento e instante efetivo, com anúncio conhecido antes da liquidação. |
+| Anualização | Taxa vezes duração do ano dividida pelo intervalo fornecido para cada evento. É estimativa simples baseada em hipótese declarada. |
+| Basis | Diferença entre preços de unidades e instrumento compatíveis. Percentual e bps dividem pelo segundo preço. O segundo evento deve anteceder ou coincidir com o primeiro, dentro da tolerância e com ambos os recibos até o corte. Séries de basis oferecem média, desvio, mudança, Z-score e percentil. |
+| Long/short | Cada série mantém população e período. Razão, mudança, média, Z-score, percentil e diferença de frações usam valores publicados. Comparação de populações exige mesmo instrumento, período, evento e corte. |
+| Liquidações | Contagem observada, quantidades original, último fill e acumulada por lado, nocional derivado e distribuição por preço médio. Intensidade divide a contagem observada pela duração. A razão com volume exige instrumento, janela e corte compatíveis. Cobertura é amostral. |
+| Relações | Pares explícitos e ordenados, com tolerância e sem junção para frente. Covariância populacional e Pearson usam valores disponíveis. Séries compatíveis acrescentam retornos de extremos, diferença e razão dos valores finais. |
+
+Resultados indefinidos ficam ausentes e conflitos visíveis são rejeitados.
+A classe `DerivativesReplay` demonstra paridade incremental e lote para
+OI, funding e ratios com capacidade limitada e cortes monotônicos.
+Snapshots reais e limites de leitura estão na
+[auditoria F2.4](reviews/phase2.4-market-smoke.md).

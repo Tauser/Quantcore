@@ -298,6 +298,11 @@ def trade_flow(
     selection = select_trades(
         observations, instrument=instrument, feed=feed, start=start, end=end, as_of=as_of
     )
+    return trade_flow_from_selection(selection)
+
+
+def trade_flow_from_selection(selection: TradeSelection) -> TradeFlowResult:
+    """Compute flow over previously selected point-in-time evidence."""
     return TradeFlowResult(
         **selection.model_dump(exclude={"records"}),
         metrics=_metrics(selection)
