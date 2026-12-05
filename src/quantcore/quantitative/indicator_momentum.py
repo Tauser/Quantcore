@@ -78,6 +78,12 @@ def _rsi(values: tuple[Decimal, ...], period: int) -> tuple[Decimal | None, ...]
     )
 
 
+def rsi_series(values: tuple[Decimal, ...], period: int) -> tuple[Decimal | None, ...]:
+    """Wilder RSI for each close from index ``period`` onward; None when undefined."""
+
+    return _rsi(values, period)
+
+
 def _position(last: Decimal, low: Decimal, high: Decimal) -> Decimal:
     return _scaled(last - low, high - low)
 
