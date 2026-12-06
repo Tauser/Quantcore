@@ -1,6 +1,6 @@
 # QUANT CORE — handoff
 
-Atualizado em 2026-12-05 (America/Sao_Paulo).
+Atualizado em 2026-12-06 (America/Sao_Paulo).
 
 - Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
   sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
@@ -69,6 +69,19 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   Vencimentos ficam como contrato ausente. A revisão independente corrigiu dois
   bloqueantes. Gate no Windows aprovado em 2026-12-06 (Python 3.14.4; Ruff, mypy em 99 arquivos, 835 testes rastreados, 875 com os utc_*, pip check). Achado do smoke: o histórico REST grava como final a
   vela recém-fechada. [Checkpoint](docs/reviews/phase3.3-derivatives-intelligence.md)
+- F3.4 `verified` na `main` em 2026-12-06, com escopo parcial explícito. Entregas:
+  - anomalias de velas: spike, stop hunt e FVG;
+  - cross-venue Binance × OKX: preço e volume;
+  - desequilíbrio transitório, add/cancel e trades espelhados;
+  - controles de repetição, sessão e falso positivo.
+
+  A OKX Spot (só velas) é a segunda venue `research_only`
+  ([ADR 0009](docs/adr/0009-segunda-venue-okx.md)). O histórico REST USD-M não grava
+  mais como final a vela recém-fechada. A revisão corrigiu um bloqueante no stop hunt.
+  Gate: 851 testes rastreados. As taxas reais dos detectores de microestrutura ficaram
+  pendentes, porque a coleta teve um terço dos recibos sem relógio qualificado.
+  Mantenha o serviço Windows Time ativo no PC.
+  [Checkpoint](docs/reviews/phase3.4-anomaly-cross-venue.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

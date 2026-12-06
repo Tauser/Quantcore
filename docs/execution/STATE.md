@@ -1,6 +1,6 @@
 # Estado da execução — QUANT CORE
 
-Atualizado em 2026-12-05 (America/Sao_Paulo).
+Atualizado em 2026-12-06 (America/Sao_Paulo).
 
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
@@ -53,6 +53,27 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   USD-M (stream 20 min e 48 h REST), research_only. Gate no Windows aprovado em 2026-12-06 (Python 3.14.4; Ruff, mypy em 99 arquivos, 835 testes rastreados, 875 com os utc_*, pip check).
   Achado: `futures history` grava como final a vela REST recém-fechada, que conflita
   com o kline do stream. [Checkpoint](../reviews/phase3.3-derivatives-intelligence.md)
+- **F3.4 verified (escopo parcial explícito)** Anomalias e cross-venue em
+  `quantcore.intelligence` (`anomaly_candles`, `anomaly_flow`, `anomaly_controls`,
+  `cross_venue`) e segunda venue OKX Spot (velas) em `market_data/okx.py`
+  ([ADR 0009](../adr/0009-segunda-venue-okx.md), `research_only`):
+  - spike preço/volume, stop hunt candidato e FVG (SMC/ICT como `hypothesis`);
+  - divergência de preço e participação de volume Binance × OKX, com bloqueio
+    `unavailable` para venue não qualificada;
+  - desequilíbrio transitório, add/cancel compatível com spoofing/layering e trades
+    espelhados compatíveis com wash trading (`hypothesis`, sem atribuir intenção);
+  - deduplicação, sessão UTC, taxas por estrato e relatório de detecção rotulado.
+
+  Pendência da 03.3 corrigida: `KLINE_SETTLEMENT` de 60 s no histórico REST USD-M.
+  Revisão independente em 2026-12-06 (subagente em sessão separada, sem revisor humano):
+  um bloqueante corrigido (stop hunt descartava pools válidos) e oito não bloqueantes
+  corrigidos. Gate no Windows em 2026-12-06 (Python 3.14.4; mypy em 104 arquivos; 851
+  testes rastreados, 891 com os utc_*; pip check). Smoke com 24 h de velas 1m de
+  Binance e OKX: cross-venue com |d| mediano de 0,6 a 0,8 bps e nenhuma anomalia
+  persistente. Os três detectores de microestrutura se abstiveram em 100 % da coleta
+  real: um terço dos recibos ficou `clock_unqualified` (RTT de 320 a 400 ms). As taxas
+  reais desses detectores continuam pendentes.
+  [Checkpoint](../reviews/phase3.4-anomaly-cross-venue.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -62,11 +83,12 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 03.4 (anomalias e cross-venue). Correlação, rotação
-  e dominância seguem como escopo bloqueado até haver fonte e universo elegíveis.
-  Os fluxos externos da 03.2 seguem reservados para a F8. Vencimentos (03.3)
-  dependem de fonte qualificada, candidata na 03.4. Corrigir a gravação de velas
-  REST recém-fechadas como finais (achado da 03.3).
+- **Próxima ação** Iniciar a 03.5 (sessões e eventos). Pendências da 03.4: taxas
+  reais de transient, add/cancel e mirror (exigem coleta com relógio qualificado; o
+  serviço Windows Time do PC estava parado em 2026-12-06), FVG 1m pouco seletivo
+  para a EH-05. Correlação, rotação e dominância seguem bloqueadas até haver fonte e
+  universo elegíveis. Os fluxos externos da 03.2 seguem reservados para a F8.
+  Vencimentos (03.3) seguem sem fonte: a OKX foi qualificada só para velas Spot.
   **Histórico** A integração de F1.5–F2.5 na `main` foi concluída. Qualificar
   fonte UTC verificável ficou opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
@@ -132,4 +154,5 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 | 03.1 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 755 testes rastreados; smokes Spot e USD-M research_only) | `main` em `6460196` | [Checkpoint](../reviews/phase3.1-regimes.md) | Não bloqueantes N4–N9; correlação/rotação/dominância bloqueadas |
 | 03.2 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 785 testes rastreados; smoke nos snapshots auditados F2.3/F2.4) | `main` (commit da F3.2) | [Checkpoint](../reviews/phase3.2-smart-money-liquidity.md) | Não bloqueantes N1–N6; fluxos externos reservados para F8 |
 | 03.3 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 835 testes rastreados; smoke em coleta nova USD-M research_only) | `main` (commit da F3.3) | [Checkpoint](../reviews/phase3.3-derivatives-intelligence.md) | Não bloqueantes pendentes no checkpoint; vencimentos sem fonte; basis perp/spot sem regra |
-| 03.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 03.4 | verified (escopo parcial explícito; revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 851 testes rastreados; smoke de 24 h Binance+OKX research_only) | `main` (commit da F3.4) | [Checkpoint](../reviews/phase3.4-anomaly-cross-venue.md) | Taxas reais de transient/add-cancel/mirror pendentes (coleta com relógio qualificado); FVG 1m pouco seletivo |
+| 03.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
