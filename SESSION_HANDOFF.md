@@ -115,6 +115,15 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   A revisão corrigiu dois bloqueantes. Gate: 928 testes rastreados. No smoke real,
   2.364 sinais em 2.896 cortes, todos bloqueados pela fusão v1 quando fornecida.
   [Checkpoint](docs/reviews/phase4.1-strategy-contracts.md)
+- F4.2 `verified` na `main` em 2026-12-06. Catálogo complementar e composição:
+  - squeeze, MTF, divergência, volume spike e rotação (universo declarado), de
+    referência; liquidity sweep como `hypothesis`, fora do registry padrão;
+  - contrato de decisão v2 e composição v1 congelada, sem decisão de risco.
+
+  A revisão corrigiu dois bloqueantes. Gate: 952 testes rastreados. No smoke real
+  (7.240 cortes, cinco símbolos), a fusão v1 deixou passar 1.218 de 7.365 sinais. A
+  causa fica pendente antes da 04.3.
+  [Checkpoint](docs/reviews/phase4.2-strategy-catalog.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

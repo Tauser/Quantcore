@@ -7,7 +7,12 @@ atendidas) ou `abstained` (insumos inutilizáveis). Não há tamanho de posiçã
 aprovação de risco nem otimização: risco aprovativo é a F4.3 e execução simulada é a
 F5.
 
-## Contrato (`StrategyDecision`, versão 1)
+## Contrato (`StrategyDecision`, versão 2)
+
+A versão 2 (F4.2) acrescenta a natureza (`nature`) de cada evidência consumida, as
+janelas dos pares lidos por regra transversal (`peer_inputs`), os reason codes do
+catálogo complementar e a nota `HYPOTHESIS_NOTE`, obrigatória
+exatamente quando a decisão consumiu evidência `hypothesis`. O restante é a versão 1.
 
 Cada decisão registra:
 
@@ -74,4 +79,87 @@ momentum e rompimento a partir das barras visíveis).
   expira; `observe` invalida o sinal quando uma barra posterior toca o stop antes da
   expiração.
 
-Testes e evidências: [checkpoint F4.1](reviews/phase4.1-strategy-contracts.md).
+## Catálogo complementar (F4.2, `complementary.py`)
+
+Padrões de desenvolvimento fixados antes de qualquer avaliação, sem ajuste a
+resultados. Cada estratégia tira o score de uma única evidência; as demais condições
+são filtros, nunca votos somados. Stop a 2 ATR(14), alvo a 3 ATR, validade de 3 barras
+(limitada pela validade de cada evidência) e horizonte de 12 barras, como na F4.1.
+
+| Estratégia | Prior. | Evento observável e limiar | Confirmação | Regime aplicável | Score | Invalidação |
+| --- | --- | --- | --- | --- | --- | --- |
+| `volatility-squeeze@1` | 15 | `breakout_up`/`down` de pivô confirmado com idade ≤ 1 barra e fechamento além do nível | rank do ATR% 5 barras antes (`previous_rank`) ≤ 0,20 | volatilidade comprimida virando rompimento | 100 × (1 − `previous_rank`) | stop, expiração, mudança do rompimento |
+| `mtf-confirmation@1` | 25 | combinação multi-timeframe `aligned_up`/`down` (horizonte maior de 60 min por padrão), sem contradições | momentum do passo da série no mesmo lado | tendência alinhada em todos os horizontes | força da combinação (horizonte mais fraco) | stop, expiração, mudança da combinação |
+| `divergence@1` | 35 | divergência RSI/pivô `bullish`/`bearish`, último pivô confirmado há ≤ 3 barras | fechamento virando no sentido do sinal | qualquer; exaustão de perna | 2 × \|ΔRSI\| entre os pivôs | stop, expiração, mudança da divergência |
+| `volume-spike@1` | 45 | `price_volume_spike_up`/`down` (z robustos ≥ 5 de retorno e volume na barra) | fechamento no terço do range a favor (local ≥ 0,6) | tendência não oposta | força do spike | stop, expiração, mudança do spike |
+| `liquidity-sweep@1` (hipótese) | 50 | `stop_hunt_up`/`down_candidate`: sonda atravessa pool de pivôs não tomado | todos os fechamentos voltam para dentro por 2 barras | range ou tendência não alinhada com a sonda | penetração em bps (máx. 100) | stop, expiração, fechamento além do pool |
+| `market-rotation@1` | 60 | maior (menor) retorno de 24 barras do universo declarado e excesso ≥ 0,5 % sobre a mediana | ranking sem empate no extremo | qualquer; transversal | excesso em bps (máx. 100) | stop, expiração, mudança de ranking |
+
+Regras de qualificação:
+
+- Evidência `hypothesis` só entra por requisito com `accepts_hypothesis`, e a
+  estratégia passa a `maturity="hypothesis"`. Sem isso, a decisão abstém com
+  `evidence_unqualified:<método>/hypothesis`. `catalog_registry()` traz só as de
+  referência; `catalog_registry(include_hypotheses=True)` inclui `liquidity-sweep@1`.
+- Hipóteses de manipulação da F3.4 (`transient-flow-imbalance`,
+  `book-add-cancel-candidate`, `mirror-trade-candidate`) não podem alimentar
+  estratégia: a definição é recusada até existir validação.
+- Rotação: o universo é declarado nos parâmetros (`universe`, chaves
+  `venue|mercado|instrumento|fonte|dataset|versão` ordenadas, no fingerprint), com no
+  mínimo 3 membros. Sem universo, ou com membro declarado ausente, dá
+  `universe_insufficient`. Par não declarado, de outra venue, mercado ou unidade, com
+  janela inválida ou desalinhada dá `universe_incomparable:<instrumento>`. As janelas
+  lidas ficam em `peer_inputs`. Erro do chamador nas barras dos pares levanta exceção.
+- Multi-timeframe e entradas estrangeiras: só séries da mesma venue, mercado,
+  instrumento, fonte e unidade (agregados). Uma entrada precisa ser a série da decisão
+  no seu passo e terminar na última barra visível; as demais precisam terminar no
+  último limite do seu passo até essa barra, senão `evidence_stale:<método>/lagged`.
+- Contradições que são alternativas declaradas (`alternative: ...`, nota SMC/ICT) não
+  bloqueiam; contradições próprias bloqueiam.
+
+Dupla contagem: a divergência já lê o RSI, então não exige momentum; a combinação
+multi-timeframe já contém a tendência do passo, que não é exigida de novo;
+`volatility-squeeze@1` e `breakout@1` compartilham a evidência de rompimento, e a
+composição registra isso.
+
+### Matriz estratégia → features e qualidade
+
+| Estratégia | Evidências (método@versão) | Natureza | Qualidade exigida | Fonte no smoke |
+| --- | --- | --- | --- | --- |
+| breakout@1 | breakout-retest-pivots@1 | inferred | valid, atual, mesma série | velas Spot 5m (research_only) |
+| trend-following@1 | trend-adx-efficiency@1, momentum-rsi-roc@1 | inferred | idem | idem |
+| mean-reversion@1 | trend-adx-efficiency@1 + Bollinger das barras | inferred | idem | idem |
+| momentum@1 | momentum-rsi-roc@1, trend-adx-efficiency@1 | inferred | idem | idem |
+| volatility-squeeze@1 | volatility-atr-rank@2, breakout-retest-pivots@1 | inferred | idem | idem |
+| mtf-confirmation@1 | trend-multi-timeframe@1, momentum-rsi-roc@1 | inferred | idem; componentes válidos e atuais | 5m + 1h agregada das mesmas velas |
+| divergence@1 | divergence-rsi-pivots@1 + pivôs das barras | inferred | idem | velas Spot 5m |
+| volume-spike@1 | price-volume-spike@1, trend-adx-efficiency@1 | inferred | idem | idem |
+| liquidity-sweep@1 | stop-hunt-candidate@1 (hypothesis), trend-adx-efficiency@1 | hypothesis | idem + aceite explícito | idem |
+| market-rotation@1 | barras da série e dos pares | observed | janelas válidas e alinhadas | 5 símbolos Spot 5m |
+
+### Pendentes por dados
+
+- Varredura de liquidez com fluxo real (sweep de trades e profundidade da F3.2): exige
+  coleta simultânea de trades, book e velas (pendência da 03.6).
+- Confirmação por derivativos (funding, OI, premium) e por cross-venue: exige USD-M
+  confirmatório (ADR 0008) ou segunda venue qualificada; hoje `research_only`.
+- Rotação por setores ou fatores e por ranking da Market Fusion: a fusão v1 abstém em
+  dados de uma venue.
+- Validação de `liquidity-sweep@1` e de qualquer hipótese: F5 (backtest causal).
+
+## Composição (`composition.py`, versão 1)
+
+`composition_spec(registry, effective_from, policy)` congela membros
+(`nome@versão#fingerprint dos parâmetros/maturidade`), fingerprint do registry,
+política de conflito e instante de vigência. `compose` recusa decisões anteriores a
+esse instante e registry diferente do congelado. Também exige exatamente uma decisão
+por membro, para que nenhum membro saia depois de visto o resultado, e resolve pela
+política. O instante é declarado, não provado. O resultado lista os
+membros que concordam com o sinal escolhido, as populações de observação por trás
+deles (`independent_support`) e as evidências que eles compartilham. Concordância na
+mesma população não é confirmação independente. Nada soma score, dimensiona posição
+ou aprova risco: isso é a F4.3. A nota de hipótese é propagada quando um membro
+concordante consumiu evidência `hypothesis`.
+
+Testes e evidências: [checkpoint F4.1](reviews/phase4.1-strategy-contracts.md) ·
+[checkpoint F4.2](reviews/phase4.2-strategy-catalog.md).
