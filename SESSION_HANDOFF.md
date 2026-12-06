@@ -61,6 +61,14 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   Todas se abstêm com cobertura ruim. Os fluxos externos ficam como contrato ausente
   até a F8. A revisão independente corrigiu três bloqueantes. O gate deu 785 testes
   rastreados. [Checkpoint](docs/reviews/phase3.2-smart-money-liquidity.md)
+- F3.3 `verified` na `main` em 2026-12-05. Evidências de derivativos:
+  - funding, premium mark/index, posicionamento e divergência preço/OI;
+  - extremos relativos, proxy de alavancagem declarado e mudanças simultâneas;
+  - fragilidade e padrões compatíveis com squeeze e cascata, sempre `hypothesis`.
+
+  Vencimentos ficam como contrato ausente. A revisão independente corrigiu dois
+  bloqueantes. Gate no Windows aprovado em 2026-12-06 (Python 3.14.4; Ruff, mypy em 99 arquivos, 835 testes rastreados, 875 com os utc_*, pip check). Achado do smoke: o histórico REST grava como final a
+  vela recém-fechada. [Checkpoint](docs/reviews/phase3.3-derivatives-intelligence.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

@@ -39,6 +39,20 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   em 96 arquivos, 785 testes rastreados (825 com os utc_*). Smoke nos snapshots
   auditados da F2.3 e no stream da F2.4, com entradas intactas.
   [Checkpoint](../reviews/phase3.2-smart-money-liquidity.md)
+- **F3.3 verified** Evidências de derivativos em `quantcore.intelligence`
+  (`derivatives_window`, `derivatives_positioning`, `derivatives_stress`):
+  - funding (aplicado observado, anunciado estimado), premium mark/index,
+    posicionamento por ratios, divergência preço/OI, extremo relativo, proxy de
+    alavancagem declarado, mudanças simultâneas, fragilidade e padrões compatíveis
+    com squeeze e cascata (`hypothesis`, com confirmação e invalidação);
+  - vencimentos de futuros datados e opções só como contrato `unavailable`.
+
+  Revisão independente em 2026-12-05 (subagente em sessão separada, sem revisor
+  humano): dois bloqueantes corrigidos (disponibilidade da cobertura de liquidações;
+  invalidação do squeeze) e nove não bloqueantes corrigidos. Smoke com coleta nova
+  USD-M (stream 20 min e 48 h REST), research_only. Gate no Windows aprovado em 2026-12-06 (Python 3.14.4; Ruff, mypy em 99 arquivos, 835 testes rastreados, 875 com os utc_*, pip check).
+  Achado: `futures history` grava como final a vela REST recém-fechada, que conflita
+  com o kline do stream. [Checkpoint](../reviews/phase3.3-derivatives-intelligence.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -48,9 +62,11 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 03.3 (inteligência de derivativos). Correlação, rotação
+- **Próxima ação** Iniciar a 03.4 (anomalias e cross-venue). Correlação, rotação
   e dominância seguem como escopo bloqueado até haver fonte e universo elegíveis.
-  Os fluxos externos da 03.2 seguem reservados para a F8.
+  Os fluxos externos da 03.2 seguem reservados para a F8. Vencimentos (03.3)
+  dependem de fonte qualificada, candidata na 03.4. Corrigir a gravação de velas
+  REST recém-fechadas como finais (achado da 03.3).
   **Histórico** A integração de F1.5–F2.5 na `main` foi concluída. Qualificar
   fonte UTC verificável ficou opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
@@ -115,4 +131,5 @@ Atualizado em 2026-12-05 (America/Sao_Paulo).
 | 02.5 | integrated (USD-M `research_only`, ADR 0008) | `main` em `4fede53` (PR #7) | [Checkpoint](../reviews/phase2.5-feature-engine.md) · [Relatório F2](../reviews/phase2-integrated.md) | PIT USD-M aceito como limitação (ADR 0008) |
 | 03.1 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 755 testes rastreados; smokes Spot e USD-M research_only) | `main` em `6460196` | [Checkpoint](../reviews/phase3.1-regimes.md) | Não bloqueantes N4–N9; correlação/rotação/dominância bloqueadas |
 | 03.2 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 785 testes rastreados; smoke nos snapshots auditados F2.3/F2.4) | `main` (commit da F3.2) | [Checkpoint](../reviews/phase3.2-smart-money-liquidity.md) | Não bloqueantes N1–N6; fluxos externos reservados para F8 |
-| 03.3–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 03.3 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 835 testes rastreados; smoke em coleta nova USD-M research_only) | `main` (commit da F3.3) | [Checkpoint](../reviews/phase3.3-derivatives-intelligence.md) | Não bloqueantes pendentes no checkpoint; vencimentos sem fonte; basis perp/spot sem regra |
+| 03.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
