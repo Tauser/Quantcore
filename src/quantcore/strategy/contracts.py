@@ -6,6 +6,10 @@ invalidation), ``no_signal`` (valid inputs, conditions not met) or ``abstained``
 (inputs unusable). Every status carries closed-vocabulary reason codes and the
 inputs it consumed. The technical score is a rule-scaled index in [0, 100], never a
 probability, and simulated references are not orders: no size or approval exists here.
+
+Version 2 (F4.2) adds the nature of each consumed evidence, the visible windows of the
+peer series a cross-sectional rule read, the reason codes of the complementary
+catalog and a mandatory note whenever hypothesis evidence was consumed.
 """
 
 import hashlib
@@ -17,10 +21,10 @@ from typing import Annotated, Literal, Self
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
-from quantcore.intelligence.evidence import EvidenceInput, EvidenceQuality, Measurement
+from quantcore.intelligence.evidence import EvidenceInput, EvidenceQuality, Measurement, Nature
 from quantcore.quantitative.metrics import PRECISION
 
-CONTRACT_VERSION = "1"
+CONTRACT_VERSION = "2"
 CONTEXT = Context(prec=PRECISION, rounding=ROUND_HALF_EVEN)
 _Frozen = ConfigDict(frozen=True, extra="forbid", strict=True)
 
@@ -41,6 +45,13 @@ NO_SIGNAL_REASONS = frozenset(
         "retest_not_accepted",
         "inside_bands",
         "evidence_contradiction",
+        "no_event",
+        "event_not_fresh",
+        "not_confirmed",
+        "volatility_not_compressed",
+        "higher_timeframe_not_aligned",
+        "rank_not_extreme",
+        "excess_below_threshold",
     }
 )
 ABSTENTION_REASONS = frozenset(
@@ -59,6 +70,9 @@ ABSTENTION_REASONS = frozenset(
         "fusion_risk_block",
         "fusion_direction_conflict",
         "invalid_references",
+        "evidence_unqualified",
+        "universe_insufficient",
+        "universe_incomparable",
     }
 )
 REASON_CODES = SIGNAL_REASONS | NO_SIGNAL_REASONS | ABSTENTION_REASONS
@@ -67,6 +81,10 @@ NOTES = (
     "entry, stop and target are simulated references, not orders",
     "no position size or risk approval is produced by the strategy engine",
     "reference patterns only: no claim of profitability or predictive value",
+)
+HYPOTHESIS_NOTE = (
+    "consumes hypothesis evidence (one operational definition of a structure): "
+    "research only, never a fact about intent or a validated rule"
 )
 
 
@@ -119,6 +137,7 @@ class EvidenceRef(BaseModel):
     method_version: _Text
     state: _Text
     quality: EvidenceQuality
+    nature: Nature
     as_of: UTCTimestamp
     available_at: UTCTimestamp | None
     valid_until: UTCTimestamp | None
@@ -181,7 +200,7 @@ class StrategyDecision(BaseModel):
 
     model_config = _Frozen
 
-    contract_version: Literal["1"] = "1"
+    contract_version: Literal["2"] = "2"
     strategy: _Text
     strategy_version: _Text
     parameters: tuple[tuple[str, str], ...]
@@ -199,6 +218,7 @@ class StrategyDecision(BaseModel):
     reason_codes: Annotated[tuple[ReasonCode, ...], Field(min_length=1)]
     bars: EvidenceInput | None
     bar_references: tuple[_Text, ...] = ()
+    peer_inputs: tuple[EvidenceInput, ...] = ()
     evidence: tuple[EvidenceRef, ...] = ()
     fusion: FusionRef | None = None
     available_at: UTCTimestamp | None = None
@@ -223,11 +243,22 @@ class StrategyDecision(BaseModel):
             self.bars.window_end > self.as_of or self.bars.available_at > self.as_of
         ):
             raise ValueError("bar input is not visible at the cutoff")
+        if any(
+            item.window_end > self.as_of or item.available_at > self.as_of
+            for item in self.peer_inputs
+        ):
+            raise ValueError("peer input is not visible at the cutoff")
+        if self.status == "abstained" and self.peer_inputs:
+            raise ValueError("an abstention records no peer inputs")
         for item in self.evidence:
             if item.as_of > self.as_of or (
                 item.available_at is not None and item.available_at > self.as_of
             ):
                 raise ValueError("evidence is not visible at the cutoff")
+        if any(item.nature == "hypothesis" for item in self.evidence) != (
+            HYPOTHESIS_NOTE in self.notes
+        ):
+            raise ValueError("the hypothesis note is required exactly when hypothesis is consumed")
         if self.fusion is not None and self.fusion.as_of > self.as_of:
             raise ValueError("fusion assessment is not visible at the cutoff")
         if self.status == "abstained":
@@ -244,6 +275,7 @@ class StrategyDecision(BaseModel):
         latest = max(
             [self.bars.available_at]
             + [item.available_at for item in self.evidence if item.available_at is not None]
+            + [item.available_at for item in self.peer_inputs]
         )
         if self.available_at != latest:
             raise ValueError("decision is available when its latest input is")

@@ -2,7 +2,8 @@
 
 A strategy sees only what is visible at the cutoff: closed bars available by then,
 the latest published evidence of each required method (``as_of`` at or before the
-cutoff, same series, same step) and, optionally, a current Market Fusion assessment.
+cutoff, same series, same step unless the requirement declares another horizon) and,
+optionally, a current Market Fusion assessment and peer series of a declared universe.
 Bars closing after the cutoff are a caller error; later evidence and later fusion
 assessments are ignored, so they cannot change an earlier decision.
 """
@@ -11,14 +12,16 @@ import hashlib
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, localcontext
 from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
+from quantcore.intelligence.anomaly_flow import ADD_CANCEL, MIRROR, TRANSIENT
 from quantcore.intelligence.evidence import (
+    EvidenceInput,
     EvidenceQuality,
     MarketEvidence,
     Measurement,
@@ -31,6 +34,8 @@ from quantcore.quantitative.indicator_types import IndicatorBar, MissingInput, W
 from quantcore.quantitative.indicator_volatility import average_true_range
 from quantcore.strategy.contracts import (
     CONTEXT,
+    HYPOTHESIS_NOTE,
+    NOTES,
     Direction,
     EvidenceRef,
     FusionRef,
@@ -42,7 +47,23 @@ from quantcore.strategy.contracts import (
 from quantcore.strategy.rules import Outcome
 
 _TIMESTAMP = TypeAdapter[datetime](UTCTimestamp)
-type Family = Literal["trend_following", "breakout", "mean_reversion", "momentum"]
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+type Family = Literal[
+    "trend_following",
+    "breakout",
+    "mean_reversion",
+    "momentum",
+    "volume_spike",
+    "volatility_squeeze",
+    "liquidity_sweep",
+    "divergence",
+    "rotation",
+    "multi_timeframe",
+]
+type Maturity = Literal["reference", "hypothesis"]
+# Manipulation hypotheses (F3.4) describe compatibility with spoofing, layering or wash
+# trading. No strategy may consume them before a validation exists (prompt 04.2).
+MANIPULATION_HYPOTHESES = frozenset({TRANSIENT.name, ADD_CANCEL.name, MIRROR.name})
 
 
 class StrategyConfig(BaseModel):
@@ -68,11 +89,22 @@ class StrategyConfig(BaseModel):
 
 @dataclass(frozen=True, slots=True)
 class Requirement:
-    """Evidence a strategy consumes: local name, method and accepted method versions."""
+    """Evidence a strategy consumes: local name, method and accepted method versions.
+
+    ``horizon`` is the evidence horizon when it differs from the series step (a
+    multi-timeframe combination is published at its longest horizon).
+    ``foreign_inputs`` accepts evidence that also consumed other series of the same
+    instrument and market (higher-timeframe aggregates); one input must still be the
+    decision series. ``accepts_hypothesis`` is the only way to consume evidence of
+    nature ``hypothesis`` and makes the strategy a hypothesis strategy.
+    """
 
     key: str
     method: str
     versions: frozenset[str]
+    horizon: timedelta | None = None
+    foreign_inputs: bool = False
+    accepts_hypothesis: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,11 +117,43 @@ class StrategyDefinition:
     description: str
     priority: int
     requirements: tuple[Requirement, ...]
+    applicable_regime: str = "any"
+    maturity: Maturity = "reference"
 
     def __post_init__(self) -> None:
-        keys = [item.key for item in self.requirements]
-        if len(set(keys)) != len(keys) or not self.name.strip() or not self.version.strip():
-            raise ValueError("strategy identity and requirement keys must be unique and named")
+        if not self.name.strip() or not self.version.strip():
+            raise ValueError("strategy identity must be named")
+        if not self.applicable_regime.strip():
+            raise ValueError("a strategy declares its applicable regime")
+        self.check(self.requirements)
+
+    def check(self, requirements: tuple[Requirement, ...]) -> None:
+        """Guards that also apply to requirements a strategy derives from parameters."""
+
+        keys = [item.key for item in requirements]
+        if len(set(keys)) != len(keys):
+            raise ValueError("requirement keys must be unique")
+        if any(item.method in MANIPULATION_HYPOTHESES for item in requirements):
+            raise ValueError("manipulation hypotheses cannot feed a strategy without validation")
+        hypothesis = any(item.accepts_hypothesis for item in requirements)
+        if hypothesis != (self.maturity == "hypothesis"):
+            raise ValueError("hypothesis maturity must match the accepted evidence")
+
+
+@dataclass(frozen=True, slots=True)
+class PeerSeries:
+    """Another member of a declared universe and its bars (cross-sectional rules)."""
+
+    series: SeriesId
+    bars: tuple[IndicatorBar, ...]
+
+
+class Abstain(Exception):  # noqa: N818 - a control-flow signal, not an error
+    """Raised by a rule to abstain with a declared reason code."""
+
+    def __init__(self, code: str, note: str) -> None:
+        super().__init__(note)
+        self.code = code
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,15 +167,18 @@ class StrategyContext:
     evidence: tuple[MarketEvidence, ...] = ()
     fusion: AssetAssessment | None = None
     asset: str | None = None
+    peers: tuple[PeerSeries, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class RuleInputs:
-    """Valid visible bars, the selected evidence and the ATR at the cutoff."""
+    """Valid visible bars, the selected evidence, the ATR and the cutoff's peers."""
 
     segment: Segment
     evidence: Mapping[str, MarketEvidence]
     atr: Decimal
+    as_of: datetime | None = None
+    peers: tuple[PeerSeries, ...] = ()
 
     @property
     def close(self) -> Decimal:
@@ -129,6 +196,7 @@ class Proposal:
     measurements: Mapping[str, tuple[Decimal, str]] = field(default_factory=dict)
     target: Decimal | None = None
     invalidation: tuple[str, ...] = ()
+    peer_inputs: tuple[EvidenceInput, ...] = ()
 
     def __post_init__(self) -> None:
         if (self.direction is not None) != self.outcome.met:
@@ -146,10 +214,16 @@ class Strategy(ABC):
         if type(config) is not self.config_type:
             raise TypeError(f"{self.definition.name} expects {self.config_type.__name__}")
         self.config = config
+        self.definition.check(self.requirements())
 
     @property
     def required(self) -> int:
         return self.config.required
+
+    def requirements(self) -> tuple[Requirement, ...]:
+        """Evidence requirements; a strategy may derive horizons from its parameters."""
+
+        return self.definition.requirements
 
     @abstractmethod
     def propose(self, inputs: RuleInputs) -> Proposal:
@@ -172,11 +246,44 @@ def _evidence_ref(item: MarketEvidence) -> EvidenceRef:
         method_version=item.method_version,
         state=item.state,
         quality=item.quality,
+        nature=item.nature,
         as_of=item.as_of,
         available_at=item.available_at,
         valid_until=item.valid_until,
         fingerprint=item.fingerprint(),
     )
+
+
+def _origin(series: SeriesId) -> tuple[str, str, str, str, str]:
+    return series.venue, series.market, series.instrument, series.source, series.unit
+
+
+def _own_inputs(item: MarketEvidence, series: SeriesId, step: timedelta, foreign: bool) -> bool:
+    """Inputs of the decision series; with ``foreign``, also its aggregates.
+
+    Another series qualifies only with the same venue, market, instrument, source and
+    unit (another dataset or step of the same origin); one input must be the decision
+    series at the decision step.
+    """
+
+    if not foreign:
+        return all(source.series == series for source in item.inputs)
+    own = any(source.series == series and source.step == step for source in item.inputs)
+    return own and all(_origin(source.series) == _origin(series) for source in item.inputs)
+
+
+def _lagged(item: MarketEvidence, series: SeriesId, last_end: datetime) -> bool:
+    """True when an input does not end at its latest boundary at or before the last bar."""
+
+    for source in item.inputs:
+        if source.series == series:
+            if source.window_end != last_end:
+                return True
+            continue
+        boundary = last_end - (last_end - _EPOCH) % source.step
+        if source.window_end != boundary:
+            return True
+    return False
 
 
 def _select(
@@ -185,16 +292,17 @@ def _select(
     """Latest evidence of the method for this series known at the cutoff, or why not."""
 
     series = context.series
+    horizon = requirement.horizon or context.step
     candidates = [
         item
         for item in context.evidence
         if item.method == requirement.method
         and item.instrument == series.instrument
         and item.market == series.market
-        and item.horizon == context.step
+        and item.horizon == horizon
         and item.as_of <= cutoff
         and item.inputs
-        and all(source.series == series for source in item.inputs)
+        and _own_inputs(item, series, context.step, requirement.foreign_inputs)
     ]
     method = requirement.method
     if not candidates:
@@ -210,6 +318,8 @@ def _select(
         return item, f"evidence_abstained:{method}/{item.quality}"
     if item.valid_until is None or item.valid_until <= cutoff:
         return item, f"evidence_stale:{method}"
+    if item.nature == "hypothesis" and not requirement.accepts_hypothesis:
+        return item, f"evidence_unqualified:{method}/hypothesis"
     return item, None
 
 
@@ -287,10 +397,14 @@ def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
         required=strategy.required,
         stale_after=config.validity_bars,
     )
+    for peer in context.peers:
+        # Caller errors in peer bars (order, cadence, closing after the cutoff) raise.
+        visible_segment(peer.bars, peer.series, context.step, cutoff, required=1, stale_after=1)
     selected: dict[str, MarketEvidence] = {}
     refs: list[EvidenceRef] = []
     reasons: list[str] = []
-    for requirement in definition.requirements:
+    requirements = strategy.requirements()
+    for requirement in requirements:
         item, reason = _select(context, cutoff, requirement)
         if item is not None:
             refs.append(_evidence_ref(item))
@@ -299,6 +413,7 @@ def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
         else:
             reasons.append(str(reason))
     fusion = _fusion(context, cutoff)
+    hypothesis = any(ref.nature == "hypothesis" for ref in refs)
     base: dict[str, object] = {
         "strategy": definition.name,
         "strategy_version": definition.version,
@@ -314,6 +429,7 @@ def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
         "bar_references": segment.references(),
         "evidence": tuple(refs),
         "fusion": _fusion_ref(fusion) if fusion is not None else None,
+        "notes": NOTES + ((HYPOTHESIS_NOTE,) if hypothesis else ()),
     }
 
     def abstain(quality: EvidenceQuality, codes: list[str], note: str) -> StrategyDecision:
@@ -331,9 +447,9 @@ def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
         reasons.insert(0, f"input_{segment.quality}")
         return abstain(segment.quality, reasons, f"{segment.quality} bar input")
     last_end = segment.bars[-1].end_at
-    for requirement in definition.requirements:
+    for requirement in requirements:
         item = selected.get(requirement.key)
-        if item is not None and max(source.window_end for source in item.inputs) != last_end:
+        if item is not None and _lagged(item, context.series, last_end):
             # Evidence of an earlier bar would be read as if it described the last one.
             del selected[requirement.key]
             reasons.append(f"evidence_stale:{requirement.method}/lagged")
@@ -344,8 +460,10 @@ def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
             atr = average_true_range(segment.bars, config.atr_period)
             if atr <= 0:
                 raise ValueError("average true range is zero")
-            inputs = RuleInputs(segment, selected, atr)
+            inputs = RuleInputs(segment, selected, atr, cutoff, context.peers)
             proposal = strategy.propose(inputs)
+        except Abstain as exc:
+            return abstain("valid", [exc.code], str(exc))
         except WarmUp as exc:
             return abstain("warm_up", ["input_warm_up"], str(exc))
         except MissingInput as exc:
@@ -359,9 +477,11 @@ def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
         available = max(
             [segment.evidence_input().available_at]
             + [item.available_at for item in selected.values() if item.available_at is not None]
+            + [item.available_at for item in proposal.peer_inputs]
         )
         result = base | {
             "available_at": available,
+            "peer_inputs": proposal.peer_inputs,
             "conditions": proposal.outcome.conditions,
             "measurements": tuple(
                 Measurement(name=name, value=value, unit=unit)

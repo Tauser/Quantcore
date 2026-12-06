@@ -5,6 +5,7 @@ import json
 from collections.abc import Iterable
 
 from quantcore.strategy.catalog import CATALOG
+from quantcore.strategy.complementary import COMPLEMENTARY
 from quantcore.strategy.contracts import StrategyDecision
 from quantcore.strategy.engine import Strategy, StrategyContext, StrategyDefinition
 
@@ -67,3 +68,15 @@ def default_registry() -> StrategyRegistry:
     """The four v1 reference strategies with their development defaults."""
 
     return StrategyRegistry(strategy() for strategy in CATALOG)
+
+
+def catalog_registry(*, include_hypotheses: bool = False) -> StrategyRegistry:
+    """F4.1 and F4.2 strategies with development defaults.
+
+    Hypothesis strategies (consuming ``hypothesis`` evidence) join only on request.
+    """
+
+    strategies = [strategy() for strategy in (*CATALOG, *COMPLEMENTARY)]
+    return StrategyRegistry(
+        item for item in strategies if include_hypotheses or item.definition.maturity == "reference"
+    )
