@@ -37,3 +37,26 @@ Demonstrar replay determinístico, invariância à duplicação da mesma evidên
 tratamento de correlação entre proxies, contradição rastreável e abstenção
 por insumo ausente ou vencido. Demonstrar que revisões posteriores não alteram
 o resultado de um corte histórico. Documentar limiares, sensibilidade e cobertura.
+
+## Metodologia v1 implementada (F3.6)
+
+Código em `quantcore.intelligence.fusion`, `fusion_rules` e `fusion_dependence`.
+Regras, limiares, testes, revisão e smoke estão no
+[checkpoint 03.6](reviews/phase3.6-market-fusion.md).
+
+- **Fatores de direção**: `price_trend`, `price_reversal`, `order_flow` e
+  `book_imbalance`, com pesos iguais. Derivativos, anomalias, cross-venue e sessão
+  entram como risco ou contexto.
+- **Risco**: dimensões `market`, `liquidity`, `event` e `quality`, cada uma `low`,
+  `elevated`, `high` ou `unknown`. A partir de `high`, a avaliação se abstém.
+- **Dupla contagem**:
+  - republicação exata é ignorada;
+  - vale a versão mais recente até o corte;
+  - evidências da mesma população de observações formam um cluster com um voto;
+  - variantes de parâmetro contam uma vez;
+  - ranking exige pelo menos dois fatores com leitura e duas populações
+    independentes.
+- **Ranking**: só entre elegíveis com o mesmo horizonte e cobertura dentro de
+  0,25. O índice em `[-100, 100]` é ordinal.
+- **Limite conhecido**: o contrato de evidência não tem tempo de conhecimento. A
+  garantia point-in-time supõe stores append-only por `as_of`.

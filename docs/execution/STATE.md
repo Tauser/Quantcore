@@ -98,6 +98,27 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
 
   O relógio do PC estava sem NTP ("Local CMOS Clock") em 2026-12-06.
   [Checkpoint](../reviews/phase3.5-sessions-events.md)
+- **F3.6 verified** Market Fusion v1 (MI-09) em `quantcore.intelligence`:
+  - `fusion_rules`: regras versionadas para cada método e estado;
+  - `fusion`: corte, universo, horizonte e metodologia versionados. Inclui:
+    - seleção point-in-time e versões;
+    - clusters por população de observação;
+    - cobertura, conflito, risco em quatro dimensões e fragilidade;
+    - cenários ordinais, invalidação e abstenção com motivos;
+    - ranking só com cobertura comparável;
+  - `fusion_dependence`: dependência entre desenvolvimento e holdout, e
+    sensibilidade.
+
+  A revisão independente (subagente, sem revisor humano, 2026-12-06) achou quatro
+  bloqueantes. B1–B3 foram corrigidos com teste. B4 (sem `known_at` no contrato de
+  evidência) foi restrito e documentado.
+
+  Gate no Windows em 2026-12-06: Python 3.14.4, mypy em 111 arquivos, 899 testes
+  rastreados (939 com os utc_*), pip check. Smoke em 297 cortes reais: v1 em
+  abstenção em todos, porque toda direção vem de uma única população de velas. O
+  what-if com uma população ranqueou 37. Não há eficácia preditiva.
+  [Checkpoint](../reviews/phase3.6-market-fusion.md) ·
+  [Relatório integrado F3](../reviews/phase3-integrated.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -107,14 +128,20 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 03.6 (Market Fusion inicial). Pendências da 03.5: LSE e
-  outras bolsas sem fonte de horário qualificada, verificador de fontes sem checagem de
-  coluna e completude, virada de mês sem conferência com dados reais e relógio do PC
-  sem NTP. Pendências da 03.4: taxas reais de transient, add/cancel e mirror (exigem
-  coleta com relógio qualificado), FVG 1m pouco seletivo para a EH-05. Correlação,
-  rotação e dominância seguem bloqueadas até haver fonte e universo elegíveis. Os
-  fluxos externos da 03.2 seguem reservados para a F8. Vencimentos (03.3) seguem sem
-  fonte: a OKX foi qualificada só para velas Spot.
+- **Próxima ação** Iniciar a 04.1 (contratos de estratégia). O gate F3 foi aprovado
+  para pesquisa. Pendências da 03.6:
+  - `known_at` no contrato de evidência (05.1);
+  - coleta longa simultânea de trades, book e velas para a fusão ter populações
+    independentes;
+  - embargo entre desenvolvimento e holdout;
+  - notas de limitação em `contradictions`;
+  - squeeze tratado como `high` sem validação.
+
+  Pendências da 03.5: LSE e outras bolsas sem fonte de horário qualificada, verificador
+  de fontes sem checagem de coluna e completude, virada de mês sem conferência com
+  dados reais e relógio do PC sem NTP. Pendências da 03.4: taxas reais de transient,
+  add/cancel e mirror, e FVG 1m pouco seletivo. Fluxos externos e vencimentos seguem
+  para a F8.
   **Histórico** A integração de F1.5–F2.5 na `main` foi concluída. Qualificar
   fonte UTC verificável ficou opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
@@ -182,4 +209,5 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
 | 03.3 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 835 testes rastreados; smoke em coleta nova USD-M research_only) | `main` (commit da F3.3) | [Checkpoint](../reviews/phase3.3-derivatives-intelligence.md) | Não bloqueantes pendentes no checkpoint; vencimentos sem fonte; basis perp/spot sem regra |
 | 03.4 | verified (escopo parcial explícito; revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 851 testes rastreados; smoke de 24 h Binance+OKX research_only) | `main` (commit da F3.4) | [Checkpoint](../reviews/phase3.4-anomaly-cross-venue.md) | Taxas reais de transient/add-cancel/mirror pendentes (coleta com relógio qualificado); FVG 1m pouco seletivo |
 | 03.5 | verified (revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 876 testes rastreados; smoke de 60 dias Binance Spot 5m research_only, eventos retrospectivos) | `main` (commit da F3.5) | [Checkpoint](../reviews/phase3.5-sessions-events.md) | LSE sem horário oficial; verificador sem checagem de coluna; virada de mês sem dado real; relógio do PC sem NTP |
-| 03.6–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 03.6 | verified (revisão 2026-12-06: B1–B3 corrigidos, B4 documentado; gate Windows Python 3.14.4, 899 testes rastreados; smoke em 297 cortes reais research_only; gate F3 aprovado para pesquisa) | `main` (commit da F3.6) | [Checkpoint](../reviews/phase3.6-market-fusion.md) · [Relatório F3](../reviews/phase3-integrated.md) | v1 sem ranking em dado real (uma população); `known_at` no contrato; embargo dev/holdout |
+| 04.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

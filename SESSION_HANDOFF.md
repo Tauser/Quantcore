@@ -93,6 +93,20 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   calendários foram lidos em 2026-12-06, portanto estudos de eventos anteriores são
   retrospectivos. O relógio do PC estava sem NTP; rode `w32tm /resync` como admin.
   [Checkpoint](docs/reviews/phase3.5-sessions-events.md)
+- F3.6 `verified` na `main` em 2026-12-06. A Market Fusion v1 (MI-09):
+  - lê as evidências da F3.1–F3.5 por regras versionadas;
+  - deduplica republicações e versões;
+  - conta uma vez cada população de observações;
+  - publica cenários ordinais, risco, fragilidade, contradições, ausências e
+    invalidação;
+  - abstém-se com motivos;
+  - ranqueia só com cobertura comparável.
+
+  A revisão corrigiu três bloqueantes; o quarto (sem `known_at` no contrato) ficou
+  documentado. Gate: 899 testes rastreados. No smoke real, a v1 se absteve em todos
+  os 297 cortes, porque a direção vinha só das velas. Gate F3 aprovado para pesquisa.
+  [Checkpoint](docs/reviews/phase3.6-market-fusion.md) ·
+  [Relatório F3](docs/reviews/phase3-integrated.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
