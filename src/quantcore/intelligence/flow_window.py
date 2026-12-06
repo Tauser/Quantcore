@@ -113,6 +113,10 @@ class FlowWindow:
     def last_end(self) -> datetime:
         return self.buckets[-1].end_at
 
+    @property
+    def has_data(self) -> bool:
+        return bool(self.buckets)
+
     def evidence_input(self) -> EvidenceInput:
         return EvidenceInput(
             series=self.series,
@@ -307,6 +311,10 @@ class BookWindow:
     def last_end(self) -> datetime:
         return self.samples[-1].at
 
+    @property
+    def has_data(self) -> bool:
+        return bool(self.samples)
+
     def evidence_input(self) -> EvidenceInput:
         return EvidenceInput(
             series=self.series,
@@ -432,16 +440,10 @@ class Window(Protocol):
     def note(self) -> str: ...
     @property
     def last_end(self) -> datetime: ...
+    @property
+    def has_data(self) -> bool: ...
     def evidence_input(self) -> EvidenceInput: ...
     def references(self) -> tuple[str, ...]: ...
-
-
-def _has_data(window: Window) -> bool:
-    if isinstance(window, FlowWindow):
-        return bool(window.buckets)
-    if isinstance(window, BookWindow):
-        return bool(window.samples)
-    raise TypeError("unsupported window")
 
 
 def classify_windows[W: Window](
@@ -459,7 +461,7 @@ def classify_windows[W: Window](
     as_of, step = windows[0].as_of, windows[0].step
     if any(window.as_of != as_of or window.step != step for window in windows):
         raise ValueError("windows must share the cutoff and the step")
-    inputs = tuple(window.evidence_input() for window in windows if _has_data(window))
+    inputs = tuple(window.evidence_input() for window in windows if window.has_data)
     quality: EvidenceQuality = "valid"
     note = ""
     for window in windows:
@@ -515,7 +517,7 @@ def classify_windows[W: Window](
         nature=nature,
         references=tuple(
             dict.fromkeys(
-                ref for window in windows if _has_data(window) for ref in window.references()
+                ref for window in windows if window.has_data for ref in window.references()
             )
         ),
         explanation=explanation,
