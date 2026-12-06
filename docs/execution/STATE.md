@@ -119,6 +119,22 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   what-if com uma população ranqueou 37. Não há eficácia preditiva.
   [Checkpoint](../reviews/phase3.6-market-fusion.md) ·
   [Relatório integrado F3](../reviews/phase3-integrated.md)
+- **F4.1 verified** Strategy Engine em `quantcore.strategy`:
+  - contrato `StrategyDecision` v1 (`signal`/`no_signal`/`abstained`, condições,
+    reason codes fechados, entradas rastreáveis, validade, invalidação, referências
+    simuladas e risco estimado, `decision_id` por hash);
+  - avaliação point-in-time comum, registry, composição de regras, conflitos
+    (política `1`) e ciclo de sinal idempotente;
+  - `trend-following@1`, `breakout@1`, `mean-reversion@1` e `momentum@1`, padrões de
+    referência sem claim de eficácia.
+
+  Revisão independente em 2026-12-06 (subagente, sem revisor humano): dois bloqueantes
+  corrigidos (evidência defasada lida como atual; ciclo invalidando outra série) e sete
+  não bloqueantes corrigidos. Gate no Windows em 2026-12-06: Python 3.14.4, mypy em
+  119 arquivos, 928 testes rastreados (968 com os utc_*), pip check. Smoke em 2.896
+  cortes horários de Binance Spot 5m (60 dias): 2.364 sinais, replay idêntico, e todos
+  bloqueados quando a fusão v1 é fornecida (`risk_limit:quality`). Sem evidência de
+  eficácia. [Checkpoint](../reviews/phase4.1-strategy-contracts.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -128,8 +144,10 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 04.1 (contratos de estratégia). O gate F3 foi aprovado
-  para pesquisa. Pendências da 03.6:
+- **Próxima ação** Iniciar a 04.2 (estratégias complementares e composição). Pendências
+  da 04.1: `known_at` na evidência (05.1), parâmetros da evidência não fixados pela
+  estratégia, sinal repetido sem renovação e filtro de fusão sem efeito enquanto a v1
+  abstiver em uma venue. Pendências da 03.6:
   - `known_at` no contrato de evidência (05.1);
   - coleta longa simultânea de trades, book e velas para a fusão ter populações
     independentes;
