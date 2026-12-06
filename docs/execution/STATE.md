@@ -74,6 +74,30 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   real: um terço dos recibos ficou `clock_unqualified` (RTT de 320 a 400 ms). As taxas
   reais desses detectores continuam pendentes.
   [Checkpoint](../reviews/phase3.4-anomaly-cross-venue.md)
+- **F3.5 verified** Sessões e eventos em `quantcore.intelligence`:
+  - `session_calendar`: fusos IANA do pacote `tzdata` (2026.6, IANA 2026f;
+    [ADR 0010](../adr/0010-calendarios-e-fusos.md)), convenções versionadas
+    `utc-blocks/v1` e `local-business-hours/v1` (`official=False`), sobreposições e
+    fronteiras cripto UTC de dia, semana e mês;
+  - `market_calendar` e `market_calendars_data`: NYSE 2026–2028 e TSE 2026–2027
+    copiadas das páginas oficiais, com cobertura, versões, `known_at` e eventos
+    previstos, conhecidos e ocorridos. A LSE ficou fora por falta de horário oficial;
+  - `session_metrics`: estatísticas descritivas por janela, sazonalidade, janelas de
+    evento e a evidência `session-activity/v1`.
+
+  Revisão independente em 2026-12-06 (subagente, sem revisor humano): nenhum
+  bloqueante; nove não bloqueantes corrigidos e um aberto (verificador de fontes sem
+  checar coluna e completude). Gate no Windows em 2026-12-06: Python 3.14.4, mypy em
+  108 arquivos, 876 testes rastreados (916 com os utc_*), pip check. Smoke com 60 dias
+  de velas Binance Spot 5m de BTC e ETH, cobrindo as duas trocas de DST. Resultados:
+  - fronteiras 1d e 1w reais sem divergência;
+  - europe+us com o maior volume por hora;
+  - abertura NYSE com variância pós/pré de cerca de 4x, mas o placebo no Thanksgiving
+    também subiu, então o efeito não é atribuível só à bolsa;
+  - 0 de 256 eventos conhecidos point-in-time: os estudos são retrospectivos.
+
+  O relógio do PC estava sem NTP ("Local CMOS Clock") em 2026-12-06.
+  [Checkpoint](../reviews/phase3.5-sessions-events.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -83,12 +107,14 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 03.5 (sessões e eventos). Pendências da 03.4: taxas
-  reais de transient, add/cancel e mirror (exigem coleta com relógio qualificado; o
-  serviço Windows Time do PC estava parado em 2026-12-06), FVG 1m pouco seletivo
-  para a EH-05. Correlação, rotação e dominância seguem bloqueadas até haver fonte e
-  universo elegíveis. Os fluxos externos da 03.2 seguem reservados para a F8.
-  Vencimentos (03.3) seguem sem fonte: a OKX foi qualificada só para velas Spot.
+- **Próxima ação** Iniciar a 03.6 (Market Fusion inicial). Pendências da 03.5: LSE e
+  outras bolsas sem fonte de horário qualificada, verificador de fontes sem checagem de
+  coluna e completude, virada de mês sem conferência com dados reais e relógio do PC
+  sem NTP. Pendências da 03.4: taxas reais de transient, add/cancel e mirror (exigem
+  coleta com relógio qualificado), FVG 1m pouco seletivo para a EH-05. Correlação,
+  rotação e dominância seguem bloqueadas até haver fonte e universo elegíveis. Os
+  fluxos externos da 03.2 seguem reservados para a F8. Vencimentos (03.3) seguem sem
+  fonte: a OKX foi qualificada só para velas Spot.
   **Histórico** A integração de F1.5–F2.5 na `main` foi concluída. Qualificar
   fonte UTC verificável ficou opcional no backlog.
   Price basis foi validado com 118 pares reais sob capturas conjuntas.
@@ -155,4 +181,5 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
 | 03.2 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 785 testes rastreados; smoke nos snapshots auditados F2.3/F2.4) | `main` (commit da F3.2) | [Checkpoint](../reviews/phase3.2-smart-money-liquidity.md) | Não bloqueantes N1–N6; fluxos externos reservados para F8 |
 | 03.3 | verified (revisão 2026-12-05 sem bloqueante pendente; gate Windows Python 3.14.4, 835 testes rastreados; smoke em coleta nova USD-M research_only) | `main` (commit da F3.3) | [Checkpoint](../reviews/phase3.3-derivatives-intelligence.md) | Não bloqueantes pendentes no checkpoint; vencimentos sem fonte; basis perp/spot sem regra |
 | 03.4 | verified (escopo parcial explícito; revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 851 testes rastreados; smoke de 24 h Binance+OKX research_only) | `main` (commit da F3.4) | [Checkpoint](../reviews/phase3.4-anomaly-cross-venue.md) | Taxas reais de transient/add-cancel/mirror pendentes (coleta com relógio qualificado); FVG 1m pouco seletivo |
-| 03.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 03.5 | verified (revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 876 testes rastreados; smoke de 60 dias Binance Spot 5m research_only, eventos retrospectivos) | `main` (commit da F3.5) | [Checkpoint](../reviews/phase3.5-sessions-events.md) | LSE sem horário oficial; verificador sem checagem de coluna; virada de mês sem dado real; relógio do PC sem NTP |
+| 03.6–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

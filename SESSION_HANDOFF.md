@@ -82,6 +82,17 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   pendentes, porque a coleta teve um terço dos recibos sem relógio qualificado.
   Mantenha o serviço Windows Time ativo no PC.
   [Checkpoint](docs/reviews/phase3.4-anomaly-cross-venue.md)
+- F3.5 `verified` na `main` em 2026-12-06. Entregas:
+  - fusos IANA via `tzdata` ([ADR 0010](docs/adr/0010-calendarios-e-fusos.md));
+  - convenções de sessão cripto versionadas e nunca oficiais;
+  - calendários oficiais NYSE 2026–2028 e TSE 2026–2027 com versões e `known_at`;
+  - eventos previstos, conhecidos e ocorridos;
+  - métricas descritivas por sessão, sazonalidade e janelas de evento.
+
+  A LSE ficou fora por falta de horário oficial. Gate: 876 testes rastreados. Os
+  calendários foram lidos em 2026-12-06, portanto estudos de eventos anteriores são
+  retrospectivos. O relógio do PC estava sem NTP; rode `w32tm /resync` como admin.
+  [Checkpoint](docs/reviews/phase3.5-sessions-events.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
