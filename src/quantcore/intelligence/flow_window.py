@@ -481,7 +481,7 @@ def classify_windows[W: Window](
                 quality, note = "warm_up", f"abstained: {exc}"
             except MissingInput as exc:
                 quality, note = "insufficient", f"abstained: {exc}"
-            except ValueError as exc:
+            except (ValueError, ArithmeticError) as exc:
                 quality, note = "domain", f"abstained: {exc}"
     if finding is not None and finding.state not in method.states:
         raise RuntimeError(f"{method.name} produced an undeclared state: {finding.state}")

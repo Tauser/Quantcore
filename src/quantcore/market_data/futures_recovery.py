@@ -6,7 +6,7 @@ from functools import partial
 
 from quantcore.domain.futures import CandleInterval, FuturesCandle, PerpetualInstrument, candle_end
 from quantcore.market_data.binance import EPOCH
-from quantcore.market_data.binance_futures import KLINES, BinanceFuturesClient
+from quantcore.market_data.binance_futures import KLINE_SETTLEMENT, KLINES, BinanceFuturesClient
 from quantcore.market_data.clock import ClockMonitor
 from quantcore.market_data.futures_sqlite import SQLiteFuturesStore
 from quantcore.market_data.persistence import write_with_retry
@@ -32,7 +32,8 @@ async def recover_final_candles(
     writer: Lock,
 ) -> tuple[int, int, int]:
     series = ("binance", "usd-m-futures", instrument.symbol, interval)
-    boundary = candle_floor(until, interval)
+    # REST withholds candles closed less than KLINE_SETTLEMENT ago; stop before them.
+    boundary = candle_floor(until - KLINE_SETTLEMENT, interval)
     start = await _storage_call(store.checkpoint, series)
     if start is None:
         start = await _storage_call(store.latest_futures_final, instrument.symbol, interval)

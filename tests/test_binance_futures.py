@@ -336,9 +336,11 @@ class RecordedLimiter(RestRateLimiter):
         self.deferred.append((seconds, status))
 
 
-def test_rest_pagination_continues_after_empty_window_and_skips_open_candle():
+@pytest.mark.parametrize(("settled", "last_page"), [(False, 0), (True, 1)])
+def test_rest_pagination_continues_after_empty_window_and_skips_open_candle(settled, last_page):
     bounds = []
-    cutoff = START + 1000 * MINUTE + timedelta(seconds=10)
+    # A candle closed 10 s before the cutoff may still be incomplete on REST.
+    cutoff = START + 1000 * MINUTE + timedelta(seconds=70 if settled else 10)
 
     def reply(request):
         path, query = request.url.path, request.url.params
@@ -369,7 +371,7 @@ def test_rest_pagination_continues_after_empty_window_and_skips_open_candle():
                     KLINES, BTC, START, cutoff + MINUTE, clock_at(cutoff)
                 )
             ]
-        assert [len(page) for page in pages] == [1, 0, 1]
+        assert [len(page) for page in pages] == [1, 0, last_page]
         assert all(isinstance(row.data, FuturesCandle) for page in pages for row in page)
         assert pages[0][0].data.base_volume == Decimal("0.1234567890123456789012345678")
         assert pages[0][0].data.quote_volume == Decimal("4.0")
@@ -588,7 +590,8 @@ def test_recovery_checkpoint_persists_gaps_and_fills_them_after_restart(tmp_path
     store = SQLiteFuturesStore(path)
     key = ("binance", "usd-m-futures", BTC.symbol, "1m")
     store.initialize_checkpoint(key, START)
-    cutoff = START + 3 * MINUTE
+    # The last candle (2 to 3 min) has settled for one minute at the cutoff.
+    cutoff = START + 4 * MINUTE
     opens = [START, START + 2 * MINUTE]
 
     def handler(request):
@@ -616,14 +619,14 @@ def test_recovery_checkpoint_persists_gaps_and_fills_them_after_restart(tmp_path
             )
 
     assert asyncio.run(run(store, cutoff)) == (2, 2, 1)
-    assert store.checkpoint(key) == cutoff
+    assert store.checkpoint(key) == START + 3 * MINUTE
     assert store.due_gap(key, cutoff)[:2] == (START + MINUTE, START + 2 * MINUTE)
     opens.insert(1, START + MINUTE)
     reopened = SQLiteFuturesStore(path)
     assert asyncio.run(run(reopened, cutoff + 6 * MINUTE)) == (1, 1, 1)
     assert reopened.latest_futures_final(BTC.symbol, "1m") == START + 2 * MINUTE
     next_gap = reopened.due_gap(key, cutoff + 6 * MINUTE)
-    assert next_gap[:2] == (cutoff, cutoff + 6 * MINUTE)
+    assert next_gap[:2] == (START + 3 * MINUTE, START + 9 * MINUTE)
 
 
 def test_periodic_funding_polls_overlap_and_remain_idempotent(tmp_path):

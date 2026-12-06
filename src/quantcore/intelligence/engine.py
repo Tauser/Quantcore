@@ -102,7 +102,7 @@ def classify(
             return _evidence(segment, method, config, "warm_up", None, f"abstained: {exc}")
         except MissingInput as exc:
             return _evidence(segment, method, config, "insufficient", None, f"abstained: {exc}")
-        except ValueError as exc:
+        except (ValueError, ArithmeticError) as exc:
             return _evidence(segment, method, config, "domain", None, f"abstained: {exc}")
     if finding.state not in method.states:
         raise RuntimeError(f"{method.name} produced an undeclared state: {finding.state}")

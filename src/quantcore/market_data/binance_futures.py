@@ -39,6 +39,8 @@ BASE_URL = "https://fapi.binance.com"
 TIME = "/fapi/v1/time"
 CATALOG = "/fapi/v1/exchangeInfo"
 KLINES = "/fapi/v1/klines"
+#: REST klines are stored as final only once this long has passed since their close.
+KLINE_SETTLEMENT = timedelta(seconds=60)
 FUNDING = "/fapi/v1/fundingRate"
 OPEN_INTEREST = "/fapi/v1/openInterest"
 OPEN_INTEREST_HISTORY = "/futures/data/openInterestHist"
@@ -254,7 +256,9 @@ class BinanceFuturesClient(BinancePublicRest):
                     data = self._historical_data(resource, raw, interval, period)
                     if isinstance(data, FuturesCandle):
                         event = data.end_at
-                        if event > cutoff:
+                        # A candle that closed moments ago can still be served
+                        # incomplete; leave it to a later collection (F3.3 finding).
+                        if event + KLINE_SETTLEMENT > cutoff:
                             continue
                     page.append(
                         observation(
