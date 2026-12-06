@@ -1,0 +1,403 @@
+"""Point-in-time evaluation shared by every strategy.
+
+A strategy sees only what is visible at the cutoff: closed bars available by then,
+the latest published evidence of each required method (``as_of`` at or before the
+cutoff, same series, same step) and, optionally, a current Market Fusion assessment.
+Bars closing after the cutoff are a caller error; later evidence and later fusion
+assessments are ignored, so they cannot change an earlier decision.
+"""
+
+import hashlib
+from abc import ABC, abstractmethod
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from decimal import Decimal, localcontext
+from typing import Annotated, ClassVar, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+
+from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
+from quantcore.intelligence.evidence import (
+    EvidenceQuality,
+    MarketEvidence,
+    Measurement,
+    parameter_items,
+)
+from quantcore.intelligence.fusion import AssetAssessment
+from quantcore.intelligence.segment import Segment, visible_segment
+from quantcore.quantitative.contracts import SeriesId
+from quantcore.quantitative.indicator_types import IndicatorBar, MissingInput, WarmUp
+from quantcore.quantitative.indicator_volatility import average_true_range
+from quantcore.strategy.contracts import (
+    CONTEXT,
+    Direction,
+    EvidenceRef,
+    FusionRef,
+    SimulatedReferences,
+    StrategyDecision,
+    parameters_hash,
+    reference_ratios,
+)
+from quantcore.strategy.rules import Outcome
+
+_TIMESTAMP = TypeAdapter[datetime](UTCTimestamp)
+type Family = Literal["trend_following", "breakout", "mean_reversion", "momentum"]
+
+
+class StrategyConfig(BaseModel):
+    """Parameters shared by the reference strategies (development defaults, not fitted).
+
+    ``stop_atr`` and ``target_atr`` place the simulated references in ATR units from
+    the last close; ``validity_bars`` bounds how long a signal stays current and when
+    the bar input is stale; ``horizon_bars`` is the declared evaluation horizon.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    atr_period: Annotated[int, Field(gt=1)] = 14
+    stop_atr: Annotated[ExactDecimal, Field(gt=0, le=100)] = Decimal(2)
+    target_atr: Annotated[ExactDecimal, Field(gt=0, le=100)] = Decimal(3)
+    validity_bars: Annotated[int, Field(gt=0, le=1000)] = 3
+    horizon_bars: Annotated[int, Field(gt=0, le=10_000)] = 12
+
+    @property
+    def required(self) -> int:
+        return self.atr_period + 1
+
+
+@dataclass(frozen=True, slots=True)
+class Requirement:
+    """Evidence a strategy consumes: local name, method and accepted method versions."""
+
+    key: str
+    method: str
+    versions: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyDefinition:
+    """Identity, family, priority (lower wins conflicts) and evidence requirements."""
+
+    name: str
+    version: str
+    family: Family
+    description: str
+    priority: int
+    requirements: tuple[Requirement, ...]
+
+    def __post_init__(self) -> None:
+        keys = [item.key for item in self.requirements]
+        if len(set(keys)) != len(keys) or not self.name.strip() or not self.version.strip():
+            raise ValueError("strategy identity and requirement keys must be unique and named")
+
+
+@dataclass(frozen=True, slots=True)
+class StrategyContext:
+    """Everything a strategy may read for one series at one cutoff."""
+
+    series: SeriesId
+    step: timedelta
+    as_of: datetime
+    bars: tuple[IndicatorBar, ...]
+    evidence: tuple[MarketEvidence, ...] = ()
+    fusion: AssetAssessment | None = None
+    asset: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RuleInputs:
+    """Valid visible bars, the selected evidence and the ATR at the cutoff."""
+
+    segment: Segment
+    evidence: Mapping[str, MarketEvidence]
+    atr: Decimal
+
+    @property
+    def close(self) -> Decimal:
+        return self.segment.bars[-1].close
+
+
+@dataclass(frozen=True, slots=True)
+class Proposal:
+    """Rule outcome: a direction only when every required condition is met."""
+
+    outcome: Outcome
+    direction: Direction | None
+    score: Decimal | None
+    explanation: str
+    measurements: Mapping[str, tuple[Decimal, str]] = field(default_factory=dict)
+    target: Decimal | None = None
+    invalidation: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if (self.direction is not None) != self.outcome.met:
+            raise RuntimeError("a direction is proposed exactly when the conditions are met")
+
+
+class Strategy(ABC):
+    """A pure, deterministic rule set with versioned parameters."""
+
+    definition: ClassVar[StrategyDefinition]
+    config_type: ClassVar[type[StrategyConfig]]
+
+    def __init__(self, config: StrategyConfig | None = None) -> None:
+        config = config or self.config_type()
+        if type(config) is not self.config_type:
+            raise TypeError(f"{self.definition.name} expects {self.config_type.__name__}")
+        self.config = config
+
+    @property
+    def required(self) -> int:
+        return self.config.required
+
+    @abstractmethod
+    def propose(self, inputs: RuleInputs) -> Proposal:
+        """Apply the rule to valid inputs; raise WarmUp/MissingInput/ValueError to abstain."""
+
+    def parameters(self) -> tuple[tuple[str, str], ...]:
+        return parameter_items(self.config)
+
+    def parameters_fingerprint(self) -> str:
+        return parameters_hash(self.definition.name, self.definition.version, self.parameters())
+
+    def evaluate(self, context: StrategyContext) -> StrategyDecision:
+        return evaluate(self, context)
+
+
+def _evidence_ref(item: MarketEvidence) -> EvidenceRef:
+    return EvidenceRef(
+        family=item.family,
+        method=item.method,
+        method_version=item.method_version,
+        state=item.state,
+        quality=item.quality,
+        as_of=item.as_of,
+        available_at=item.available_at,
+        valid_until=item.valid_until,
+        fingerprint=item.fingerprint(),
+    )
+
+
+def _select(
+    context: StrategyContext, cutoff: datetime, requirement: Requirement
+) -> tuple[MarketEvidence | None, str | None]:
+    """Latest evidence of the method for this series known at the cutoff, or why not."""
+
+    series = context.series
+    candidates = [
+        item
+        for item in context.evidence
+        if item.method == requirement.method
+        and item.instrument == series.instrument
+        and item.market == series.market
+        and item.horizon == context.step
+        and item.as_of <= cutoff
+        and item.inputs
+        and all(source.series == series for source in item.inputs)
+    ]
+    method = requirement.method
+    if not candidates:
+        return None, f"evidence_missing:{method}"
+    latest = max(item.as_of for item in candidates)
+    top = {item.fingerprint(): item for item in candidates if item.as_of == latest}
+    if len(top) > 1:
+        return None, f"evidence_conflicting_versions:{method}"
+    item = next(iter(top.values()))
+    if item.method_version not in requirement.versions:
+        return item, f"evidence_unsupported_version:{method}/{item.method_version}"
+    if item.quality != "valid":
+        return item, f"evidence_abstained:{method}/{item.quality}"
+    if item.valid_until is None or item.valid_until <= cutoff:
+        return item, f"evidence_stale:{method}"
+    return item, None
+
+
+def _fusion(context: StrategyContext, cutoff: datetime) -> AssetAssessment | None:
+    """The assessment if it was published by the cutoff and still current."""
+
+    fusion = context.fusion
+    if fusion is None or fusion.as_of > cutoff:
+        return None
+    if fusion.market != context.series.market:
+        raise ValueError("fusion assessment belongs to another market")
+    if context.asset is None or fusion.asset != context.asset:
+        raise ValueError("fusion assessment requires the context asset it was made for")
+    if fusion.horizon != context.step:
+        raise ValueError("fusion assessment horizon differs from the series step")
+    end = fusion.valid_until or fusion.as_of + fusion.horizon
+    return fusion if cutoff < end else None
+
+
+def _fusion_ref(fusion: AssetAssessment) -> FusionRef:
+    return FusionRef(
+        asset=fusion.asset,
+        as_of=fusion.as_of,
+        status=fusion.status,
+        direction_index=fusion.direction_index,
+        abstention=fusion.abstention,
+        fingerprint=hashlib.sha256(fusion.model_dump_json().encode()).hexdigest(),
+    )
+
+
+def _fusion_block(fusion: AssetAssessment | None, direction: Direction) -> str | None:
+    if fusion is None:
+        return None
+    if any(code.startswith("risk_limit:") for code in fusion.abstention):
+        return "fusion_risk_block"
+    index = fusion.direction_index
+    if (
+        fusion.status != "abstained"
+        and index is not None
+        and index
+        and (index > 0) != (direction == "long")
+    ):
+        return "fusion_direction_conflict"
+    return None
+
+
+def _references(
+    strategy: Strategy, inputs: RuleInputs, direction: Direction, target: Decimal | None
+) -> SimulatedReferences | None:
+    config = strategy.config
+    entry = inputs.close
+    sign = 1 if direction == "long" else -1
+    stop = entry - sign * config.stop_atr * inputs.atr
+    if target is None:
+        target = entry + sign * config.target_atr * inputs.atr
+    if stop <= 0 or target <= 0 or (target - entry) * sign <= 0:
+        return None
+    risk, reward = reference_ratios(entry, stop, target)
+    return SimulatedReferences(
+        entry=entry, stop=stop, target=target, estimated_risk=risk, reward_to_risk=reward
+    )
+
+
+def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
+    """Evaluate one strategy at the context cutoff; same inputs give the same decision."""
+
+    cutoff = _TIMESTAMP.validate_python(context.as_of)
+    config = strategy.config
+    definition = strategy.definition
+    segment = visible_segment(
+        context.bars,
+        context.series,
+        context.step,
+        cutoff,
+        required=strategy.required,
+        stale_after=config.validity_bars,
+    )
+    selected: dict[str, MarketEvidence] = {}
+    refs: list[EvidenceRef] = []
+    reasons: list[str] = []
+    for requirement in definition.requirements:
+        item, reason = _select(context, cutoff, requirement)
+        if item is not None:
+            refs.append(_evidence_ref(item))
+        if reason is None and item is not None:
+            selected[requirement.key] = item
+        else:
+            reasons.append(str(reason))
+    fusion = _fusion(context, cutoff)
+    base: dict[str, object] = {
+        "strategy": definition.name,
+        "strategy_version": definition.version,
+        "parameters": strategy.parameters(),
+        "parameters_fingerprint": strategy.parameters_fingerprint(),
+        "venue": context.series.venue,
+        "market": context.series.market,
+        "instrument": context.series.instrument,
+        "step": context.step,
+        "horizon": context.step * config.horizon_bars,
+        "as_of": cutoff,
+        "bars": segment.evidence_input() if segment.bars else None,
+        "bar_references": segment.references(),
+        "evidence": tuple(refs),
+        "fusion": _fusion_ref(fusion) if fusion is not None else None,
+    }
+
+    def abstain(quality: EvidenceQuality, codes: list[str], note: str) -> StrategyDecision:
+        return StrategyDecision.model_validate(
+            base
+            | {
+                "status": "abstained",
+                "reason_codes": tuple(dict.fromkeys(codes)),
+                "data_quality": quality,
+                "explanation": f"abstained: {note}",
+            }
+        )
+
+    if segment.quality != "valid":
+        reasons.insert(0, f"input_{segment.quality}")
+        return abstain(segment.quality, reasons, f"{segment.quality} bar input")
+    last_end = segment.bars[-1].end_at
+    for requirement in definition.requirements:
+        item = selected.get(requirement.key)
+        if item is not None and max(source.window_end for source in item.inputs) != last_end:
+            # Evidence of an earlier bar would be read as if it described the last one.
+            del selected[requirement.key]
+            reasons.append(f"evidence_stale:{requirement.method}/lagged")
+    if reasons:
+        return abstain("valid", reasons, "required evidence is not usable at the cutoff")
+    with localcontext(CONTEXT):
+        try:
+            atr = average_true_range(segment.bars, config.atr_period)
+            if atr <= 0:
+                raise ValueError("average true range is zero")
+            inputs = RuleInputs(segment, selected, atr)
+            proposal = strategy.propose(inputs)
+        except WarmUp as exc:
+            return abstain("warm_up", ["input_warm_up"], str(exc))
+        except MissingInput as exc:
+            return abstain("insufficient", ["input_insufficient"], str(exc))
+        except ValidationError:
+            raise
+        except (ValueError, ArithmeticError) as exc:
+            return abstain("domain", ["input_domain"], str(exc))
+        measurements = {"atr": (atr, context.series.unit), "close": (inputs.close, "price")}
+        measurements |= dict(proposal.measurements)
+        available = max(
+            [segment.evidence_input().available_at]
+            + [item.available_at for item in selected.values() if item.available_at is not None]
+        )
+        result = base | {
+            "available_at": available,
+            "conditions": proposal.outcome.conditions,
+            "measurements": tuple(
+                Measurement(name=name, value=value, unit=unit)
+                for name, (value, unit) in measurements.items()
+            ),
+            "data_quality": "valid",
+            "explanation": proposal.explanation,
+        }
+        if proposal.direction is None:
+            return StrategyDecision.model_validate(
+                result | {"status": "no_signal", "reason_codes": proposal.outcome.reasons}
+            )
+        references = _references(strategy, inputs, proposal.direction, proposal.target)
+    if references is None:
+        return abstain("valid", ["invalid_references"], "simulated stop or target not positive")
+    blocked = _fusion_block(fusion, proposal.direction)
+    if blocked is not None:
+        return abstain("valid", [blocked], "Market Fusion assessment blocks the direction")
+    valid_until = min(
+        [segment.bars[-1].end_at + context.step * config.validity_bars]
+        + [item.valid_until for item in selected.values() if item.valid_until is not None]
+    )
+    stop_side = "at_or_below" if proposal.direction == "long" else "at_or_above"
+    return StrategyDecision.model_validate(
+        result
+        | {
+            "status": "signal",
+            "direction": proposal.direction,
+            "score": proposal.score,
+            "reason_codes": ("conditions_met",),
+            "valid_until": valid_until,
+            "references": references,
+            "invalidation": (
+                f"price_{stop_side}:{references.stop}",
+                f"expires_at:{valid_until.isoformat()}",
+                *proposal.invalidation,
+            ),
+        }
+    )
