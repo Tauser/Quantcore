@@ -189,8 +189,12 @@ Registro em `.artifacts/phase4.2/check.log`. Depois do gate só mudou o script d
 - `liquidity-sweep@1` é hipótese até a validação causal da F5.
 - O instante de vigência da composição é declarado. Prova de anterioridade exige
   armazenamento append-only (05.1).
-- O efeito da fusão v1 mudou com o conjunto ampliado de evidências, e a causa precisa
-  de análise antes da 04.3.
+- Resolvido em 2026-12-07: o efeito da fusão v1 mudou porque a divergência elevou a
+  cobertura a 0,5 e removeu `risk_limit:quality`, enquanto a fusão seguia abstida por
+  `single_observation_population` (e `material_conflict` em 690 sinais). A Strategy
+  Engine só bloqueava `risk_limit:*`. Agora qualquer abstenção bloqueia
+  (`fusion_abstained:<motivo>`); gate com 992 testes e smoke repetido com 0 de 7.365
+  sinais sob a fusão (`.artifacts/fusion-gate/smoke-strategies.json`, sha256 `85c03a08…`).
 - Seguem da F4.1:
   - `known_at` na evidência;
   - parâmetros da evidência não fixados pela estratégia;

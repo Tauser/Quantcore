@@ -154,6 +154,13 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   e XRP baixados em 2026-12-06): replay idêntico, composição reproduzível, 283 cortes com
   direções opostas e consensos sempre de uma população. Com a fusão v1, 1.218 de 7.365
   sinais sobreviveram (na F4.1, nenhum). Sem evidência de eficácia.
+  Correção de 2026-12-07 (decisão do usuário): a fusão v1 se abstinha em 100 % dos
+  cortes nas duas fases. A evidência de divergência elevou a cobertura a 0,5 e tirou o
+  `risk_limit:quality`, mas sobraram `single_observation_population` (e
+  `material_conflict` em 690). `_fusion_block` só bloqueava `risk_limit:*`. Agora
+  qualquer abstenção bloqueia (`fusion_abstained:<motivo>`). Gate: 992 testes, Ruff,
+  mypy, pip check. Smoke repetido: 0 de 7.365 sinais com a fusão, sem fusão idêntico.
+  Saída `.artifacts/fusion-gate/smoke-strategies.json`, sha256 `85c03a08…`.
   [Checkpoint](../reviews/phase4.2-strategy-catalog.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
@@ -165,8 +172,6 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
 - **Próxima ação** Iniciar a 04.3 (Risk Engine). Pendências da 04.2:
-  - entender por que a fusão v1 deixou passar sinais com o conjunto ampliado de
-    evidências;
   - sweep por trades e book, confirmação por derivativos e cross-venue, e rotação por
     fusão, todos dependentes de dados;
   - validação de `liquidity-sweep@1` (F5);

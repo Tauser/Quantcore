@@ -121,8 +121,10 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   - contrato de decisão v2 e composição v1 congelada, sem decisão de risco.
 
   A revisão corrigiu dois bloqueantes. Gate: 952 testes rastreados. No smoke real
-  (7.240 cortes, cinco símbolos), a fusão v1 deixou passar 1.218 de 7.365 sinais. A
-  causa fica pendente antes da 04.3.
+  (7.240 cortes, cinco símbolos), a fusão v1 deixou passar 1.218 de 7.365 sinais.
+  Causa (2026-12-07): a Strategy Engine só bloqueava abstenção com `risk_limit:*`; a
+  fusão se abstinha em todos os cortes. Corrigido: qualquer abstenção bloqueia
+  (`fusion_abstained:<motivo>`), smoke repetido com 0 sinal sob a fusão.
   [Checkpoint](docs/reviews/phase4.2-strategy-catalog.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
