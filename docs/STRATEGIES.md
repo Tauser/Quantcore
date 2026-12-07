@@ -46,8 +46,11 @@ aritmética roda em contexto Decimal fixo.
   versão não aceita, abstenção da fonte, vencida ou duas versões diferentes no mesmo
   `as_of` levam à abstenção com o motivo.
 - Uma avaliação da Market Fusion é considerada se publicada até o corte e ainda atual.
-  `risk_limit:*` bloqueia o sinal (`fusion_risk_block`), e índice direcional oposto em
-  avaliação não abstida também (`fusion_direction_conflict`).
+  `risk_limit:*` bloqueia o sinal (`fusion_risk_block`). Qualquer outra abstenção
+  também bloqueia, com um `fusion_abstained:<motivo>` por motivo da fusão (por exemplo
+  `single_observation_population` ou `material_conflict`): avaliação abstida nunca
+  libera sinal. Índice direcional oposto em avaliação não abstida dá
+  `fusion_direction_conflict`.
 - Stop ou alvo não positivos dão `invalid_references`; ATR zero ou banda nula, `input_domain`.
 
 ## Catálogo v1 (padrões de referência, sem promessa de lucro)

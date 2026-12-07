@@ -399,6 +399,26 @@ def test_fusion_risk_block_and_direction_conflict() -> None:
     assert TrendFollowing().evaluate(context(path, fusion=risky)).reason_codes == (
         "fusion_risk_block",
     )
+    # Any abstention blocks, also without a risk limit and with an agreeing index: an
+    # abstained assessment never acts as a pass (F4.2 smoke regression).
+    for codes in (
+        ("single_observation_population",),
+        ("single_observation_population", "material_conflict"),
+        ("insufficient_coverage",),
+        ("conflicting_versions",),
+    ):
+        abstained = assessment(as_of=now, status="abstained", abstention=codes)
+        decision = TrendFollowing().evaluate(context(path, fusion=abstained))
+        assert decision.status == "abstained"
+        assert decision.reason_codes == tuple(f"fusion_abstained:{c}" for c in codes)
+    mixed = assessment(
+        as_of=now,
+        status="abstained",
+        abstention=("material_conflict", "risk_limit:quality"),
+    )
+    assert TrendFollowing().evaluate(context(path, fusion=mixed)).reason_codes == (
+        "fusion_risk_block",
+    )
     expired = assessment(as_of=now - 2 * STEP, direction_index=D(-30))
     assert TrendFollowing().evaluate(context(path, fusion=expired)).fusion is None
     with pytest.raises(ValueError, match="another market"):

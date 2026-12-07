@@ -68,6 +68,7 @@ ABSTENTION_REASONS = frozenset(
         "evidence_abstained",
         "evidence_conflicting_versions",
         "fusion_risk_block",
+        "fusion_abstained",
         "fusion_direction_conflict",
         "invalid_references",
         "evidence_unqualified",

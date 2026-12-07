@@ -350,20 +350,26 @@ def _fusion_ref(fusion: AssetAssessment) -> FusionRef:
     )
 
 
-def _fusion_block(fusion: AssetAssessment | None, direction: Direction) -> str | None:
+def _fusion_block(fusion: AssetAssessment | None, direction: Direction) -> list[str]:
+    """Reason codes when the current fusion assessment does not support the direction.
+
+    Any abstention blocks: a risk limit as ``fusion_risk_block``, every other reason
+    (one observation population, material conflict, coverage, versions) as
+    ``fusion_abstained:<reason>``. An abstained assessment never acts as a pass.
+    """
+
     if fusion is None:
-        return None
+        return []
     if any(code.startswith("risk_limit:") for code in fusion.abstention):
-        return "fusion_risk_block"
+        return ["fusion_risk_block"]
+    if fusion.status == "abstained":
+        return [f"fusion_abstained:{code}" for code in fusion.abstention] or [
+            "fusion_abstained:unspecified"
+        ]
     index = fusion.direction_index
-    if (
-        fusion.status != "abstained"
-        and index is not None
-        and index
-        and (index > 0) != (direction == "long")
-    ):
-        return "fusion_direction_conflict"
-    return None
+    if index is not None and index and (index > 0) != (direction == "long"):
+        return ["fusion_direction_conflict"]
+    return []
 
 
 def _references(
@@ -498,8 +504,8 @@ def evaluate(strategy: Strategy, context: StrategyContext) -> StrategyDecision:
     if references is None:
         return abstain("valid", ["invalid_references"], "simulated stop or target not positive")
     blocked = _fusion_block(fusion, proposal.direction)
-    if blocked is not None:
-        return abstain("valid", [blocked], "Market Fusion assessment blocks the direction")
+    if blocked:
+        return abstain("valid", blocked, "Market Fusion assessment blocks the direction")
     valid_until = min(
         [segment.bars[-1].end_at + context.step * config.validity_bars]
         + [item.valid_until for item in selected.values() if item.valid_until is not None]
