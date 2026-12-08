@@ -1,7 +1,7 @@
 # Hipóteses de pesquisa e Event Study Engine
 
 Registro inicial do [MI-10](REQUIREMENTS.md#inteligência-multidimensional-planejada).
-As hipóteses abaixo aguardam protocolo e avaliação. Nenhuma foi testada nesta entrega.
+O protocolo está implementado na 05.4 ([EVENT_STUDY.md](EVENT_STUDY.md)). EH-03 tem protocolo, mas não é avaliável com os dados atuais; EH-05 e SES-01 foram executados de forma exploratória e retrospectiva e saíram inconclusivos ([checkpoint](reviews/phase5.4-event-study.md)). Nenhuma hipótese foi apoiada ou refutada.
 
 | ID | Hipótese testável | Evento, resposta e principais controles |
 | --- | --- | --- |

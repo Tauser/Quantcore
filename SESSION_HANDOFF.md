@@ -160,6 +160,10 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - Pré-05.4 (2026-12-08, sem commit): desvio de entrada resolvido com `entry_gap_rate` (1 %) no risco e
   `price_protection` no fill a mercado; gate 1.176 testes. Com a margem, o smoke rejeita todos os
   1.393 sinais (pisos intactos). A pendência da F3.3 já estava corrigida na F3.4.
+- F5.4 implementada na `main` local, sem commit (aguarda aprovação): Event Study Engine (`quantcore.eventstudy`).
+  Revisão: 4 bloqueantes corrigidos. Gate: 1.226 testes. Smoke real inconclusivo por amostra (SES-01, EH-05); EH-03
+  não avaliável. Gate F5 consolidado. [Checkpoint](docs/reviews/phase5.4-event-study.md) ·
+  [Referência](docs/EVENT_STUDY.md) · [Gate F5](docs/reviews/phase5-integrated.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
