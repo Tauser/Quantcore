@@ -126,7 +126,7 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   fusão se abstinha em todos os cortes. Corrigido: qualquer abstenção bloqueia
   (`fusion_abstained:<motivo>`), smoke repetido com 0 sinal sob a fusão.
   [Checkpoint](docs/reviews/phase4.2-strategy-catalog.md)
-- F4.3 `verified` na branch `codex/risk-engine` em 2026-12-08. Risk Engine
+- F4.3 `verified` na `main` (`cfa419e`) em 2026-12-08. Risk Engine
   (`quantcore.risk`): política versionada, carteira hipotética, limites, dimensionamento
   com custos e gap, decisão `approve`/`reduce`/`reject`/`abstain` e circuit breaker.
   A revisão corrigiu seis bloqueantes. Gate: 1.006 testes rastreados. Smoke com 4.424

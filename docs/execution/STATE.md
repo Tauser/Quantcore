@@ -188,7 +188,7 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Integrar a F4.3 na `main` (após aprovação) e iniciar a 05.1.
+- **Próxima ação** Iniciar a 05.1 (F4.3 na `main` em `cfa419e`, publicada em 2026-12-08).
   Pendências da 04.3: `Resolution` sem venue, contagem de falhas global, sem netting
   nem redução de posição que passou do limite por deriva, book real simultâneo e tick/
   lote lidos da venue. Pendências da 04.2:
@@ -279,5 +279,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 03.4 | verified (escopo parcial explícito; revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 851 testes rastreados; smoke de 24 h Binance+OKX research_only) | `main` (commit da F3.4) | [Checkpoint](../reviews/phase3.4-anomaly-cross-venue.md) | Taxas reais de transient/add-cancel/mirror pendentes (coleta com relógio qualificado); FVG 1m pouco seletivo |
 | 03.5 | verified (revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 876 testes rastreados; smoke de 60 dias Binance Spot 5m research_only, eventos retrospectivos) | `main` (commit da F3.5) | [Checkpoint](../reviews/phase3.5-sessions-events.md) | LSE sem horário oficial; verificador sem checagem de coluna; virada de mês sem dado real; relógio do PC sem NTP |
 | 03.6 | verified (revisão 2026-12-06: B1–B3 corrigidos, B4 documentado; gate Windows Python 3.14.4, 899 testes rastreados; smoke em 297 cortes reais research_only; gate F3 aprovado para pesquisa) | `main` (commit da F3.6) | [Checkpoint](../reviews/phase3.6-market-fusion.md) · [Relatório F3](../reviews/phase3-integrated.md) | v1 sem ranking em dado real (uma população); `known_at` no contrato; embargo dev/holdout |
-| 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `codex/risk-engine` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
+| 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `main` em `cfa419e` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
 | 05.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
