@@ -214,6 +214,10 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   ledgers reconciliam, execução reproduzível, perdas acima do orçamento em 2 de 10 trades
   a mercado porque a política de risco orça menos custo que o simulador.
   [Checkpoint](../reviews/phase5.2-execution-simulator.md) · [Referência](../EXECUTION.md)
+- **F5.3 implementada (sem commit)** `quantcore.performance` e `aligned_risk_policy`; 35 testes novos, gate
+  no Windows com 1.172 testes, Ruff, mypy e pip check; revisão independente sem bloqueante. Smoke em
+  `.artifacts/phase5.3/`. Pendências: desvio entre preço dimensionado e abertura do fill a mercado,
+  margem/liquidação/funding no benchmark. [Checkpoint](../reviews/phase5.3-performance.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -321,4 +325,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `main` em `cfa419e` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
 | 05.1 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.045 testes rastreados; smoke no store da F4.2 research_only) | `main` em `bb2c3e8` | [Checkpoint](../reviews/phase5.1-causal-replay.md) | Sem dado observado elegível para confirmatório; N4/N5 documentados |
 | 05.2 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.137 testes; smoke no dataset reconstruído research_only) | `main` em `f4ff831` | [Checkpoint](../reviews/phase5.2-execution-simulator.md) | Custo do risco vs simulador; só candles |
-| 05.3–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 05.3 | implemented (sem commit; gate 1.172 testes; revisão sem bloqueante) | `main` local | [Checkpoint](../reviews/phase5.3-performance.md) | Aprovação de publicação; desvio de entrada |
+| 05.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

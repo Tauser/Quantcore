@@ -151,6 +151,12 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   (336 cortes reais reconstruídos), ledgers reconciliam, mas 2 de 10 trades a mercado
   passaram do orçamento de risco por custos. [Checkpoint](docs/reviews/phase5.2-execution-simulator.md) ·
   [Referência](docs/EXECUTION.md)
+- F5.3 implementada na `main` local, sem commit (aguarda aprovação): Performance Engine
+  (`quantcore.performance`): métricas, trades, bootstrap, benchmarks e manifesto reproduzível,
+  sem aprovação de estratégia. Revisão: 0 bloqueantes, 4 não bloqueantes corrigidos. Gate:
+  1.172 testes. Smoke: alinhar o custo do risco rejeita todos os sinais; entrada a mercado
+  ainda passa do orçamento por desvio de preço. [Checkpoint](docs/reviews/phase5.3-performance.md) ·
+  [Referência](docs/PERFORMANCE.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
