@@ -201,7 +201,7 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   o mesmo fingerprint, e o uso confirmatório é recusado.
   [Checkpoint](../reviews/phase5.1-causal-replay.md)
 - **F5.2 verified** Simulador de execução, custos e carteira histórica em `quantcore.execution`
-  (a publicar; a partir de `c2a9e5e`):
+  (`main` em `f4ff831`, a partir de `c2a9e5e`):
   - ordens market/limit/stop com latência, cancelamento atrasado, fila desconhecida, fill
     parcial e vela ambígua resolvida contra a carteira, com sensibilidade;
   - ledger idempotente com custo médio, PnL, funding, margem/liquidação modelada e
@@ -320,5 +320,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 03.6 | verified (revisão 2026-12-06: B1–B3 corrigidos, B4 documentado; gate Windows Python 3.14.4, 899 testes rastreados; smoke em 297 cortes reais research_only; gate F3 aprovado para pesquisa) | `main` (commit da F3.6) | [Checkpoint](../reviews/phase3.6-market-fusion.md) · [Relatório F3](../reviews/phase3-integrated.md) | v1 sem ranking em dado real (uma população); `known_at` no contrato; embargo dev/holdout |
 | 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `main` em `cfa419e` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
 | 05.1 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.045 testes rastreados; smoke no store da F4.2 research_only) | `main` em `bb2c3e8` | [Checkpoint](../reviews/phase5.1-causal-replay.md) | Sem dado observado elegível para confirmatório; N4/N5 documentados |
-| 05.2 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.137 testes; smoke no dataset reconstruído research_only) | local, não publicada | [Checkpoint](../reviews/phase5.2-execution-simulator.md) | Custo do risco vs simulador; só candles |
+| 05.2 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.137 testes; smoke no dataset reconstruído research_only) | `main` em `f4ff831` | [Checkpoint](../reviews/phase5.2-execution-simulator.md) | Custo do risco vs simulador; só candles |
 | 05.3–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
