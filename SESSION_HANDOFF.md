@@ -133,7 +133,7 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   intenções reais: sem book, a política padrão abstém e dispara o breaker. Gate F4
   aprovado para pesquisa. [Checkpoint](docs/reviews/phase4.3-risk-engine.md) ·
   [Matriz](docs/RISK.md)
-- F5.1 `verified` na branch `codex/causal-replay` em 2026-12-08. Dataset congelado e
+- F5.1 `verified` na `main` (`bb2c3e8`) em 2026-12-08. Dataset congelado e
   replay causal (`quantcore.backtest`):
   - modos observado (commit qualificado) e reconstruído (premissa declarada, nunca
     confirmatório);

@@ -179,8 +179,8 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   intenções: a política padrão abstém sem book e dispara o breaker; a de pesquisa sem book
   reduz 11 e rejeita 4.413, com replay idêntico. Gate F4 aprovado para pesquisa.
   [Checkpoint](../reviews/phase4.3-risk-engine.md) · [Matriz](../RISK.md)
-- **F5.1 verified** Dataset congelado e replay causal em `quantcore.backtest` (branch
-  `codex/causal-replay`, a partir de `4adb27b`):
+- **F5.1 verified** Dataset congelado e replay causal em `quantcore.backtest` (`main` em
+  `bb2c3e8`, a partir de `4adb27b`):
   - manifesto verificável com universo, fontes, período, calendário, cobertura
     utilizável, gaps, exclusões e hashes; leitura exige hash externo;
   - modos `observed` (commit qualificado) e `reconstructed` (premissa declarada, nunca
@@ -209,8 +209,8 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Publicar a 05.1 após confirmação do usuário e iniciar a 05.2
-  (simulador de execução, custos e carteira histórica). Pendências da 05.1: nenhum dado
+- **Próxima ação** Iniciar a 05.2 (F5.1 na `main` em `bb2c3e8`, publicada em 2026-12-08)
+  — simulador de execução, custos e carteira histórica. Pendências da 05.1: nenhum dado
   real elegível para replay observado confirmatório, reconstruído só com a vintage atual,
   conflitos antigos sem hora de escrita, `known_at` fora do `decision_id`, dataset em
   memória e replay só de candles.
@@ -304,5 +304,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 03.5 | verified (revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 876 testes rastreados; smoke de 60 dias Binance Spot 5m research_only, eventos retrospectivos) | `main` (commit da F3.5) | [Checkpoint](../reviews/phase3.5-sessions-events.md) | LSE sem horário oficial; verificador sem checagem de coluna; virada de mês sem dado real; relógio do PC sem NTP |
 | 03.6 | verified (revisão 2026-12-06: B1–B3 corrigidos, B4 documentado; gate Windows Python 3.14.4, 899 testes rastreados; smoke em 297 cortes reais research_only; gate F3 aprovado para pesquisa) | `main` (commit da F3.6) | [Checkpoint](../reviews/phase3.6-market-fusion.md) · [Relatório F3](../reviews/phase3-integrated.md) | v1 sem ranking em dado real (uma população); `known_at` no contrato; embargo dev/holdout |
 | 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `main` em `cfa419e` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
-| 05.1 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.045 testes rastreados; smoke no store da F4.2 research_only) | `codex/causal-replay` | [Checkpoint](../reviews/phase5.1-causal-replay.md) | Sem dado observado elegível para confirmatório; N4/N5 documentados |
+| 05.1 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.045 testes rastreados; smoke no store da F4.2 research_only) | `main` em `bb2c3e8` | [Checkpoint](../reviews/phase5.1-causal-replay.md) | Sem dado observado elegível para confirmatório; N4/N5 documentados |
 | 05.2–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
