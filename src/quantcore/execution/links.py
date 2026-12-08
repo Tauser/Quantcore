@@ -60,6 +60,7 @@ def bracket_from_decision(
             type=entry,
             limit_price=sizing.entry if entry == "limit" else None,
             expires_at=intent.valid_until,
+            price_protection=sizing.max_entry_price if entry == "market" else None,
             risk_decision_id=decision.decision_id,
             **common,
         ),

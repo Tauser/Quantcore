@@ -96,6 +96,7 @@ class RiskPolicy(BaseModel):
     fee_rate: Rate = Decimal("0.001")
     slippage_rate: Rate = Decimal("0.0005")
     stop_gap_rate: Rate = Decimal("0.002")
+    entry_gap_rate: Rate = Decimal("0.01")
     min_reward_to_risk: Positive = Decimal("1")
     max_entry_deviation: Fraction = Decimal("0.01")
     max_input_age: Annotated[timedelta, Field(gt=timedelta(0))] = timedelta(seconds=60)

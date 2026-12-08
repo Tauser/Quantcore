@@ -134,6 +134,7 @@ def _assumptions(policy: RiskPolicy) -> tuple[str, ...]:
     return (
         f"fee_rate={policy.fee_rate} and slippage_rate={policy.slippage_rate} per side",
         f"stop fill assumed {policy.stop_gap_rate} beyond the rounded stop",
+        f"entry sized {policy.entry_gap_rate} beyond the rounded entry (market gap)",
         "exposure of the new position at the larger of rounded entry and mark",
         f"entry within {policy.max_entry_deviation} of the mark, never better than it",
         "volatility, correlation and book are inputs as supplied, not estimated here",
@@ -369,12 +370,16 @@ class _Assessment:
             target = _floor(references.target, tick) if long else _ceil(references.target, tick)
             if stop <= 0 or target <= 0 or not (stop < entry if long else entry < stop):
                 raise _reject("invalid_references", "rounded stop or target is not usable")
-            price = max(entry, mark)
+            # A market order fills at the next open, which can gap past the reference:
+            # size against the worst entry the policy admits, and cap the fill there.
+            worst = entry * (1 + policy.entry_gap_rate if long else 1 - policy.entry_gap_rate)
+            costed = max(entry, worst)
+            price = max(entry, mark, worst)
             cost_rate = policy.fee_rate + policy.slippage_rate
             stop_fill = stop * (1 - policy.stop_gap_rate if long else 1 + policy.stop_gap_rate)
-            loss_per_unit = abs(entry - stop_fill) + (entry + stop_fill) * cost_rate
-            reward_per_unit = (target - entry if long else entry - target) - (
-                entry + target
+            loss_per_unit = abs(worst - stop_fill) + (worst + stop_fill) * cost_rate
+            reward_per_unit = (target - worst if long else worst - target) - (
+                worst + target
             ) * cost_rate
             reward_to_risk = reward_per_unit / loss_per_unit
             budget = equity * policy.risk_per_trade
@@ -383,6 +388,7 @@ class _Assessment:
             def sizing(quantity: Decimal) -> Sizing:
                 return Sizing(
                     entry=entry,
+                    max_entry_price=worst,
                     stop=stop,
                     target=target,
                     stop_fill=stop_fill,
@@ -404,7 +410,7 @@ class _Assessment:
                     sizing=sizing(_ZERO),
                 )
             caps = self._caps(
-                spec, marks, equity, depth, correlated, entry, price, budget, loss_per_unit
+                spec, marks, equity, depth, correlated, costed, price, budget, loss_per_unit
             )
             capped = {name: cap.quantity(lot) for name, cap in caps.items()}
             approved = min([requested, *capped.values()])
@@ -441,7 +447,7 @@ class _Assessment:
                     sizing=sizing(_ZERO),
                     limits=limits,
                 )
-            exposure = self._exposure(spec, marks, equity, drawdown, approved, entry, price)
+            exposure = self._exposure(spec, marks, equity, drawdown, approved, costed, price)
         if approved == requested:
             outcome: Outcome = "approve"
             reasons: tuple[str, ...] = ("within_limits",)

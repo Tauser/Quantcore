@@ -149,6 +149,7 @@ class Sizing(BaseModel):
     model_config = _Frozen
 
     entry: ExactDecimal
+    max_entry_price: ExactDecimal
     stop: ExactDecimal
     target: ExactDecimal
     stop_fill: ExactDecimal

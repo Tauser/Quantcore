@@ -414,6 +414,13 @@ class ExecutionSimulator:
         maker = False
         if order.type == "market" or (order.type == "stop" and rec.triggered):
             reference = bar.open
+            protection = order.price_protection
+            if protection is not None and (
+                reference > protection if buy else reference < protection
+            ):
+                # The open gapped past the entry the risk budget assumed.
+                self._close(rec, bar.end_at, "canceled", "price_protection")
+                return None
         elif order.type == "stop":
             assert order.stop_price is not None
             touched = bar.high >= order.stop_price if buy else bar.low <= order.stop_price

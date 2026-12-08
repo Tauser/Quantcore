@@ -62,7 +62,7 @@ SERIES = SeriesId(
 KEY = "synthetic|usd-m|BTCUSDT"
 ETH = "synthetic|usd-m|ETHUSDT"
 SPOT = "synthetic|spot|BTCUSDT"
-POLICY = RiskPolicy()
+POLICY = RiskPolicy(entry_gap_rate=D(0))  # legacy sizing; the gap has its own tests
 
 
 def intent(
@@ -280,7 +280,7 @@ def test_reduce_when_instrument_limit_binds_against_equity_net_of_costs() -> Non
 
 
 def test_value_exactly_on_the_limit_passes() -> None:
-    free = RiskPolicy(fee_rate=D(0), slippage_rate=D(0))
+    free = RiskPolicy(fee_rate=D(0), slippage_rate=D(0), entry_gap_rate=D(0))
     decision = run(intent(stop="98", target="106"), policy=free)
     assert decision.reason_codes == ("reduced:instrument_exposure",)
     assert decision.approved_quantity == D("10.000")
@@ -376,6 +376,7 @@ def test_short_requires_margin_settlement_and_policy() -> None:
 def test_spot_long_is_bounded_by_cash_including_costs() -> None:
     market = snapshot(SPOT, settlement="asset")
     wide = RiskPolicy(
+        entry_gap_rate=D(0),
         risk_per_trade=D("0.1"),
         max_instrument_exposure=D("1"),
         max_market_exposure=D("1"),
@@ -930,3 +931,29 @@ def test_fingerprints_ignore_listing_order() -> None:
     b = portfolio("1", "1", position(ETH), position())
     assert a.fingerprint() == b.fingerprint()
     assert snapshot(KEY, ETH).fingerprint() == snapshot(ETH, KEY).fingerprint()
+
+
+def test_entry_gap_margin_sizes_against_the_worst_entry_and_caps_the_fill() -> None:
+    gapped = RiskPolicy(entry_gap_rate=D("0.01"))
+    for direction, stop, target, worst in (
+        ("long", "95", "110", D("101.00")),
+        ("short", "105", "90", D("99.00")),
+    ):
+        decision = run(intent(direction, stop=stop, target=target), policy=gapped)
+        base = run(intent(direction, stop=stop, target=target))
+        assert decision.sizing is not None and base.sizing is not None
+        assert decision.sizing.entry == D(100) and decision.sizing.max_entry_price == worst
+        assert base.sizing.max_entry_price == D(100)
+        assert decision.sizing.loss_per_unit > base.sizing.loss_per_unit
+        assert decision.sizing.approved_quantity < base.sizing.approved_quantity
+        with localcontext(CONTEXT):
+            stop_fill = decision.sizing.stop_fill
+            at_worst = abs(worst - stop_fill) + (worst + stop_fill) * D("0.0015")
+        assert decision.sizing.loss_per_unit == at_worst
+
+
+def test_entry_gap_rate_is_part_of_the_policy_fingerprint() -> None:
+    assert RiskPolicy().entry_gap_rate == D("0.01")
+    assert RiskPolicy(entry_gap_rate=D(0)).fingerprint() != RiskPolicy().fingerprint()
+    with pytest.raises(ValueError):
+        RiskPolicy(entry_gap_rate=D("-0.01"))

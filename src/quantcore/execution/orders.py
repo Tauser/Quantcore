@@ -55,6 +55,7 @@ CANCEL_REASONS = frozenset(
         "nothing_to_reduce",
         "insufficient_cash",
         "insufficient_margin",
+        "price_protection",
     }
 )
 EXPIRE_REASONS = frozenset({"expired"})
@@ -88,6 +89,7 @@ class Order(BaseModel):
     expires_at: UTCTimestamp | None = None
     reduce_only: bool = False
     submitted_at: UTCTimestamp
+    price_protection: Positive | None = None
     risk_decision_id: Hash | None = None
     oco_group: Text | None = None
     parent_id: Text | None = None
@@ -98,6 +100,8 @@ class Order(BaseModel):
             raise ValueError("only a limit order carries a limit price, and it must")
         if (self.stop_price is not None) != (self.type == "stop"):
             raise ValueError("only a stop order carries a stop price, and it must")
+        if self.price_protection is not None and (self.type != "market" or self.reduce_only):
+            raise ValueError("price protection belongs to a market entry order")
         if self.parent_id == self.order_id:
             raise ValueError("an order cannot be its own parent")
         if self.parent_id is not None and not self.reduce_only:

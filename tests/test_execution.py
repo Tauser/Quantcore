@@ -18,7 +18,7 @@ from quantcore.execution.model import ExecutionModel
 from quantcore.execution.orders import Fill, Order
 from quantcore.execution.simulator import ExecutionSimulator, SimulationError
 from quantcore.quantitative.indicator_types import IndicatorBar
-from quantcore.risk.contracts import InstrumentSpec, Portfolio
+from quantcore.risk.contracts import InstrumentSpec, Portfolio, RiskPolicy
 from quantcore.risk.decision import RiskDecision
 from quantcore.strategy.contracts import StrategyDecision
 
@@ -865,3 +865,51 @@ def test_a_second_cancel_does_not_postpone_the_first() -> None:
     sim.cancel("a", T + timedelta(minutes=4))
     sim.on_bar(ASSET, bar(1, "100", "101", "99"))
     assert sim.report("a").status == "canceled"
+
+
+@pytest.mark.parametrize(
+    ("direction", "stop", "target", "worst", "cases"),
+    [
+        ("long", "95", "110", D(101), (("101", "filled"), ("101.5", "canceled"))),
+        ("short", "105", "90", D(99), (("99", "filled"), ("98.5", "canceled"))),
+    ],
+)
+def test_price_protection_cancels_a_market_entry_that_gaps_past_the_sized_price(
+    direction: str, stop: str, target: str, worst: D, cases: tuple[tuple[str, str], ...]
+) -> None:
+    signal = intent(direction, stop=stop, target=target)
+    decision = run(signal, policy=RiskPolicy(entry_gap_rate=D("0.01")))
+    assert decision.sizing is not None and decision.sizing.max_entry_price == worst
+    for open_, status in cases:
+        config = ExecutionModel(**costs_free())  # type: ignore[arg-type]
+        specs = (margin_spec(),)
+        ledger = Ledger(D(10000), "USDT", specs, config)
+        sim = ExecutionSimulator(config, specs, ledger)
+        sim.register_approval(decision)
+        orders = bracket_from_decision(decision, signal, prefix="p", submitted_at=T, entry="market")
+        assert orders[0].price_protection == worst
+        for item in orders:
+            sim.submit(item)
+        sim.on_bar(MARGIN, bar(1, open_, "103", "97", "100"))
+        report = sim.report("p:entry")
+        assert report.status == status
+        if status == "canceled":
+            assert report.events[-1].reason == "price_protection"
+            assert ledger.quantity(MARGIN) == 0 and sim.report("p:stop").status == "canceled"
+            # the approval is given back: the same decision can still authorize an entry
+            again = bracket_from_decision(
+                decision, signal, prefix="q", submitted_at=after(1), entry="market"
+            )[0]
+            assert sim.submit(again).status == "working"
+        else:
+            assert ledger.quantity(MARGIN) != 0
+
+
+def test_price_protection_only_belongs_to_market_entries() -> None:
+    base = order("m", "buy", "market", "1", key=MARGIN)
+    assert base.price_protection is None
+    payload = {**base.model_dump(), "price_protection": D(101)}
+    with pytest.raises(ValueError, match="price protection"):
+        Order.model_validate({**payload, "type": "limit", "limit_price": D(100)})
+    with pytest.raises(ValueError, match="price protection"):
+        Order.model_validate({**payload, "reduce_only": True})
