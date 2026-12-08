@@ -53,6 +53,7 @@ type DiscardReason = Literal[
     "unmapped_method",
     "undeclared_state",
     "superseded",
+    "revised",
     "conflicting_versions",
 ]
 type Status = Literal["ranked", "not_comparable", "abstained"]
@@ -330,6 +331,12 @@ class _Selection:
         for fingerprint, item, _ in group:
             if item.as_of != latest:
                 self.discarded.append(_discard(fingerprint, item, "superseded"))
+        # A revision of the same cutoff known later replaces the earlier publication.
+        known = max(entry[1].knowledge_time for entry in current)
+        for fingerprint, item, _ in current:
+            if item.knowledge_time != known:
+                self.discarded.append(_discard(fingerprint, item, "revised"))
+        current = [entry for entry in current if entry[1].knowledge_time == known]
         if len(current) > 1:
             for fingerprint, item, _ in current:
                 self.discarded.append(_discard(fingerprint, item, "conflicting_versions"))
@@ -655,11 +662,15 @@ def fuse(request: FusionRequest, evidence: Iterable[MarketEvidence]) -> FusionRe
     with a later ``as_of`` are not even recorded, so they cannot change the report.
     Arithmetic runs in a fixed Decimal context, independent of the caller's.
 
-    The evidence contract has no knowledge time of its own. Point-in-time replay
-    therefore assumes stores are append-only by ``as_of``: a different evidence
-    re-issued later for an old ``as_of`` is not distinguishable here (a same-identity
-    re-issue surfaces as ``conflicting_versions`` and abstains; a new parameter set or
-    method version would be read as extra evidence). ``markets`` (optional) restricts
+    Evidence is visible when its ``as_of`` and its ``known_at`` are at or before the
+    cutoff, so a re-issue known after the cutoff cannot change the report, and among
+    publications for the same cutoff the one known last wins (earlier ones are
+    ``revised``). A revision for an older ``as_of`` never displaces a publication for a
+    later ``as_of``, however late it became known. Publications without ``known_at``
+    are assumed known at ``as_of``;
+    for those the store must be append-only by ``as_of`` (a same-identity re-issue
+    surfaces as ``conflicting_versions``; a new parameter set or method version would
+    be read as extra evidence). ``markets`` (optional) restricts
     the markets whose evidence is read; ``None`` reads every market of the universe.
     """
 
@@ -668,8 +679,13 @@ def fuse(request: FusionRequest, evidence: Iterable[MarketEvidence]) -> FusionRe
     unassigned: list[Discarded] = []
     visible: dict[str, MarketEvidence] = {}
     for published in evidence:
-        if published.as_of <= request.as_of:
-            visible.setdefault(published.fingerprint(), published)
+        if published.visible_at(request.as_of):
+            fingerprint = published.fingerprint()
+            kept = visible.get(fingerprint)
+            # Same content republished: keep the latest knowledge time, so a revision
+            # reverted later (A, B, A) resolves to A, as in the Strategy Engine.
+            if kept is None or published.knowledge_time > kept.knowledge_time:
+                visible[fingerprint] = published
     for pair in sorted(visible.items()):
         assets = {owner.get(name) for name in pair[1].instrument.split("+")}
         if len(assets) != 1 or None in assets:

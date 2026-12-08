@@ -1,10 +1,10 @@
 """Transactional SQLite storage for the current version of each OHLCV candle."""
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
@@ -77,6 +77,39 @@ class SeriesStorage:
     checkpoint: datetime | None
     pending_gap_ranges: int
     conflict_records: int
+
+
+@dataclass(frozen=True, slots=True)
+class StoredRevision:
+    """One stored revision of a candle and its post-commit evidence, if any.
+
+    ``status`` follows ``candle_evidence``: ``qualified`` revisions carry the durable
+    commit time, the only knowledge time a point-in-time replay may treat as observed.
+    ``order`` counts revisions of the same candle in storage order (archive first).
+    """
+
+    observation: CandleObservation
+    committed_at: datetime | None
+    status: str
+    archived: bool
+    order: int
+
+
+@dataclass(frozen=True, slots=True)
+class StoredConflict:
+    """A conflicting delivery for one candle.
+
+    ``detected_at`` is the availability the conflicting delivery declares, which can be
+    old (late delivery, reimport). ``recorded_at`` is the local wall time the store
+    wrote the conflict, the only instant a replay may treat as when it became known;
+    conflicts written before that stamp existed have none.
+    """
+
+    open_time: datetime
+    detected_at: datetime
+    disposition: str
+    digest: str
+    recorded_at: datetime | None = None
 
 
 def _time_value(value: datetime) -> str:
@@ -183,7 +216,8 @@ def _candle_evidence(raw: str, stamp: str | None) -> CandleEvidence:
 
 
 class SQLiteCandleStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, clock: Callable[[], datetime] | None = None) -> None:
+        self._clock = clock or (lambda: datetime.now(UTC))
         self._path = path.resolve()
         self._path.parent.mkdir(parents=True, exist_ok=True)
         version_info = sqlite3.sqlite_version_info
@@ -263,6 +297,11 @@ class SQLiteCandleStore:
                     timeframe TEXT NOT NULL, open_time TEXT NOT NULL,
                     committed_at TEXT NOT NULL,
                     PRIMARY KEY(venue, market, symbol, timeframe, open_time)
+                ) WITHOUT ROWID
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS candle_conflict_writes_v1 (
+                    digest TEXT PRIMARY KEY, recorded_at TEXT NOT NULL
                 ) WITHOUT ROWID
             """)
             db.execute("""
@@ -357,18 +396,30 @@ class SQLiteCandleStore:
                 else:
                     outcome = _reconcile(old, candle, row[1])
                 if outcome.conflict:
+                    digest = _conflict_digest(old, candle, outcome.disposition)
+                    declared = (
+                        candle.available_at
+                        if isinstance(candle, (OHLCVCandleV2, OHLCVCandleV3))
+                        else candle.provenance.collected_at
+                    )
+                    # The write time, never earlier than the declared availability, is
+                    # when this store learned of the conflict.
+                    recorded = max(_TIMESTAMP.validate_python(self._clock()), declared)
+                    db.execute(
+                        """
+                        INSERT INTO candle_conflict_writes_v1 VALUES (?, ?)
+                        ON CONFLICT (digest) DO NOTHING
+                        """,
+                        (digest, _time_value(recorded)),
+                    )
                     db.execute(
                         """
                         INSERT INTO candle_conflicts VALUES (?, ?, ?, ?, ?)
                         ON CONFLICT (digest) DO NOTHING
                         """,
                         (
-                            _conflict_digest(old, candle, outcome.disposition),
-                            _time_value(
-                                candle.available_at
-                                if isinstance(candle, (OHLCVCandleV2, OHLCVCandleV3))
-                                else candle.provenance.collected_at
-                            ),
+                            digest,
+                            _time_value(declared),
                             row[0],
                             candle.model_dump_json(),
                             outcome.disposition,
@@ -476,6 +527,71 @@ class SQLiteCandleStore:
                 params,
             ).fetchall()
         return tuple(_candle_evidence(raw, stamp) for raw, stamp in rows)
+
+    def revision_history(
+        self, series: Series, *, start: datetime, end: datetime
+    ) -> tuple[tuple[StoredRevision, ...], tuple[StoredConflict, ...]]:
+        """Every revision and detected conflict of candles opening in ``[start, end)``.
+
+        Unlike ``candle_evidence(as_of=...)``, which audits the current revision and
+        hides a candle with a conflict detected at any time, this read keeps archived
+        revisions with their own commit evidence and the write time of each conflict,
+        so a replay can decide what was known at each instant.
+        """
+
+        low, high = _time_value(start), _time_value(end)
+        if low >= high:
+            raise ValueError("expected a nonempty period")
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN")
+            archived = db.execute(
+                f"""
+                SELECT open_time, observation, committed_at FROM candle_final_revisions_v1
+                WHERE {_BY_SERIES} AND open_time >= ? AND open_time < ? ORDER BY id
+            """,
+                (*series, low, high),
+            ).fetchall()
+            current = db.execute(
+                f"""
+                SELECT c.open_time, c.observation, e.committed_at FROM candles AS c
+                LEFT JOIN candle_commit_evidence AS e
+                USING (venue, market, symbol, timeframe, open_time)
+                WHERE {_BY_SERIES} AND c.open_time >= ? AND c.open_time < ?
+                ORDER BY c.open_time
+            """,
+                (*series, low, high),
+            ).fetchall()
+            conflicts = db.execute(
+                """
+                SELECT json_extract(incoming, '$.key.open_time'), detected_at, disposition,
+                       digest, w.recorded_at
+                FROM candle_conflicts LEFT JOIN candle_conflict_writes_v1 AS w USING (digest)
+                WHERE json_extract(incoming, '$.key.venue') = ?
+                  AND json_extract(incoming, '$.key.market') = ?
+                  AND json_extract(incoming, '$.key.symbol') = ?
+                  AND json_extract(incoming, '$.key.timeframe') = ?
+                ORDER BY detected_at, digest
+            """,
+                series,
+            ).fetchall()
+        counts: dict[str, int] = {}
+        revisions: list[StoredRevision] = []
+        for archived_flag, rows in ((True, archived), (False, current)):
+            for open_time, raw, stamp in rows:
+                row, release, status = _candle_evidence(raw, stamp)
+                order = counts.get(open_time, 0)
+                counts[open_time] = order + 1
+                revisions.append(StoredRevision(row, release, status, archived_flag, order))
+        revisions.sort(key=lambda item: (item.observation.key.open_time, item.order))
+        lower, upper = _TIMESTAMP.validate_python(start), _TIMESTAMP.validate_python(end)
+        found = []
+        for open_time, detected, disposition, digest, written in conflicts:
+            opened = _TIMESTAMP.validate_python(open_time)
+            if lower <= opened < upper:
+                stamp = _TIMESTAMP.validate_python(detected)
+                recorded = _TIMESTAMP.validate_python(written) if written else None
+                found.append(StoredConflict(opened, stamp, disposition, digest, recorded))
+        return tuple(revisions), tuple(found)
 
     def archived_candle_evidence(
         self,

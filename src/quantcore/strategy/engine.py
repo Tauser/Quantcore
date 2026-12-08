@@ -289,7 +289,12 @@ def _lagged(item: MarketEvidence, series: SeriesId, last_end: datetime) -> bool:
 def _select(
     context: StrategyContext, cutoff: datetime, requirement: Requirement
 ) -> tuple[MarketEvidence | None, str | None]:
-    """Latest evidence of the method for this series known at the cutoff, or why not."""
+    """Latest evidence of the method for this series known at the cutoff, or why not.
+
+    Visibility uses ``known_at`` when the publication carries it (B4 of the F3.6).
+    The latest ``as_of`` wins first; only among its publications does the one known
+    last win, so a late revision of an older ``as_of`` never displaces a newer cutoff.
+    """
 
     series = context.series
     horizon = requirement.horizon or context.step
@@ -300,7 +305,7 @@ def _select(
         and item.instrument == series.instrument
         and item.market == series.market
         and item.horizon == horizon
-        and item.as_of <= cutoff
+        and item.visible_at(cutoff)
         and item.inputs
         and _own_inputs(item, series, context.step, requirement.foreign_inputs)
     ]
@@ -308,7 +313,11 @@ def _select(
     if not candidates:
         return None, f"evidence_missing:{method}"
     latest = max(item.as_of for item in candidates)
-    top = {item.fingerprint(): item for item in candidates if item.as_of == latest}
+    current = [item for item in candidates if item.as_of == latest]
+    # A revision for the same cutoff known later supersedes the earlier publication;
+    # different contents known at the same time remain an unresolved conflict.
+    known = max(item.knowledge_time for item in current)
+    top = {item.fingerprint(): item for item in current if item.knowledge_time == known}
     if len(top) > 1:
         return None, f"evidence_conflicting_versions:{method}"
     item = next(iter(top.values()))

@@ -2,6 +2,11 @@
 
 Evidence is descriptive. ``strength`` and ``margin`` are rule-scaled indices, never
 probabilities, and a state other than ``unknown`` requires a valid quality.
+
+``known_at`` is when the publication itself became known (written to a store or emitted
+by a replay). It is not part of the content fingerprint: the same content published
+twice is one evidence. Without it the publication is assumed known at ``as_of``, which
+is only point-in-time correct for stores that are append-only by ``as_of``.
 """
 
 import hashlib
@@ -85,9 +90,12 @@ class MarketEvidence(BaseModel):
     nature: Nature = "inferred"
     references: tuple[_Text, ...] = ()
     explanation: _Text
+    known_at: UTCTimestamp | None = None
 
     @model_validator(mode="after")
     def validate_evidence(self) -> Self:
+        if self.known_at is not None and self.known_at < self.as_of:
+            raise ValueError("evidence cannot be known before its cutoff")
         if any(
             item.window_end > self.as_of or item.available_at > self.as_of for item in self.inputs
         ):
@@ -123,9 +131,20 @@ class MarketEvidence(BaseModel):
         return self
 
     def fingerprint(self) -> str:
-        """Content hash used to verify deterministic replay."""
+        """Content hash used to verify deterministic replay; ``known_at`` is excluded."""
 
-        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+        return hashlib.sha256(self.model_dump_json(exclude={"known_at"}).encode()).hexdigest()
+
+    @property
+    def knowledge_time(self) -> datetime:
+        """When this publication is known: ``known_at``, or ``as_of`` for legacy stores."""
+
+        return self.known_at if self.known_at is not None else self.as_of
+
+    def visible_at(self, cutoff: datetime) -> bool:
+        """Published for a cutoff not after ``cutoff`` and already known by then."""
+
+        return self.as_of <= cutoff and self.knowledge_time <= cutoff
 
     def measurement(self, name: str) -> ExactDecimal:
         for item in self.measurements:
