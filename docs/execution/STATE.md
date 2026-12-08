@@ -200,6 +200,20 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   tem paridade exata com a construção direta em 6.720 decisões, repetição e resume com
   o mesmo fingerprint, e o uso confirmatório é recusado.
   [Checkpoint](../reviews/phase5.1-causal-replay.md)
+- **F5.2 verified** Simulador de execução, custos e carteira histórica em `quantcore.execution`
+  (a publicar; a partir de `c2a9e5e`):
+  - ordens market/limit/stop com latência, cancelamento atrasado, fila desconhecida, fill
+    parcial e vela ambígua resolvida contra a carteira, com sensibilidade;
+  - ledger idempotente com custo médio, PnL, funding, margem/liquidação modelada e
+    `reconcile()`; carteira lida pelo Risk Engine; aprovação de risco obrigatória.
+
+  Revisão independente em 2026-12-08 (subagente, sem revisor humano): três bloqueantes
+  corrigidos com teste (cota de aprovação, OCO parcial, teto de caixa com custos) e seis
+  não bloqueantes corrigidos. Gate no Windows: Python 3.14.4, mypy em 136 arquivos, 1.137
+  testes (1.097 rastreados), pip check. Smoke no dataset reconstruído da F5.1 (336 cortes):
+  ledgers reconciliam, execução reproduzível, perdas acima do orçamento em 2 de 10 trades
+  a mercado porque a política de risco orça menos custo que o simulador.
+  [Checkpoint](../reviews/phase5.2-execution-simulator.md) · [Referência](../EXECUTION.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -209,8 +223,9 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 05.2 (F5.1 na `main` em `bb2c3e8`, publicada em 2026-12-08)
-  — simulador de execução, custos e carteira histórica. Pendências da 05.1: nenhum dado
+- **Próxima ação** Iniciar a 05.3 (desempenho), após publicar a 05.2. Pendências da 05.2:
+  custo da política de risco menor que o do simulador, premissas de tick/lote/taxas
+  declaradas e simulação só com candles. Pendências da 05.1: nenhum dado
   real elegível para replay observado confirmatório, reconstruído só com a vintage atual,
   conflitos antigos sem hora de escrita, `known_at` fora do `decision_id`, dataset em
   memória e replay só de candles.
@@ -305,4 +320,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 03.6 | verified (revisão 2026-12-06: B1–B3 corrigidos, B4 documentado; gate Windows Python 3.14.4, 899 testes rastreados; smoke em 297 cortes reais research_only; gate F3 aprovado para pesquisa) | `main` (commit da F3.6) | [Checkpoint](../reviews/phase3.6-market-fusion.md) · [Relatório F3](../reviews/phase3-integrated.md) | v1 sem ranking em dado real (uma população); `known_at` no contrato; embargo dev/holdout |
 | 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `main` em `cfa419e` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
 | 05.1 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.045 testes rastreados; smoke no store da F4.2 research_only) | `main` em `bb2c3e8` | [Checkpoint](../reviews/phase5.1-causal-replay.md) | Sem dado observado elegível para confirmatório; N4/N5 documentados |
-| 05.2–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 05.2 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.137 testes; smoke no dataset reconstruído research_only) | local, não publicada | [Checkpoint](../reviews/phase5.2-execution-simulator.md) | Custo do risco vs simulador; só candles |
+| 05.3–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

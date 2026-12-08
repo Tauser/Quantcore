@@ -144,6 +144,13 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   A revisão corrigiu três bloqueantes. Gate: 1.045 testes rastreados. No smoke, o
   backfill só é observado a partir de 2026-12-06, e o reconstruído tem paridade com a
   F4.2. [Checkpoint](docs/reviews/phase5.1-causal-replay.md)
+- F5.2 `verified` localmente em 2026-12-08 (a publicar). Simulador de execução
+  (`quantcore.execution`): ordens market/limit/stop, custos, fila conservadora, vela
+  ambígua contra a carteira com sensibilidade, ledger idempotente e reconciliável,
+  risco integrado. A revisão corrigiu três bloqueantes. Gate: 1.137 testes. No smoke
+  (336 cortes reais reconstruídos), ledgers reconciliam, mas 2 de 10 trades a mercado
+  passaram do orçamento de risco por custos. [Checkpoint](docs/reviews/phase5.2-execution-simulator.md) ·
+  [Referência](docs/EXECUTION.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
