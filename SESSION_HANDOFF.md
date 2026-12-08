@@ -169,3 +169,4 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   escopo indicado.
 - Próxima ação registrada no [estado da execução](docs/execution/STATE.md).
   Use o [procedimento de retomada](docs/execution/RETOMAR.md).
+- F6 (06.1 e 06.2) integrada na `main`: busca, walk-forward, holdout único, veredito e registry. Gate 1.293 testes; revisão com 4 bloqueantes corrigidos; nenhuma estratégia aprovada. [Checkpoint](docs/reviews/phase6-optimization-validation.md)
