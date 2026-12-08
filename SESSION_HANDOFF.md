@@ -157,6 +157,9 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   1.172 testes. Smoke: alinhar o custo do risco rejeita todos os sinais; entrada a mercado
   ainda passa do orçamento por desvio de preço. [Checkpoint](docs/reviews/phase5.3-performance.md) ·
   [Referência](docs/PERFORMANCE.md)
+- Pré-05.4 (2026-12-08, sem commit): desvio de entrada resolvido com `entry_gap_rate` (1 %) no risco e
+  `price_protection` no fill a mercado; gate 1.176 testes. Com a margem, o smoke rejeita todos os
+  1.393 sinais (pisos intactos). A pendência da F3.3 já estava corrigida na F3.4.
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

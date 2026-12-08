@@ -218,6 +218,12 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   no Windows com 1.172 testes, Ruff, mypy e pip check; revisão independente sem bloqueante. Smoke em
   `.artifacts/phase5.3/`. Pendências: desvio entre preço dimensionado e abertura do fill a mercado,
   margem/liquidação/funding no benchmark. [Checkpoint](../reviews/phase5.3-performance.md)
+- **Pendências pré-05.4 (2026-12-08, sem commit)** Desvio de entrada resolvido pela opção C:
+  `entry_gap_rate` no dimensionamento e `price_protection` no fill a mercado (ver [RISK](../RISK.md));
+  gate 1.176 testes. Smoke repetido: com a margem todos os 1.393 sinais são rejeitados, também no
+  diagnóstico R/R 0,5, sem afrouxar pisos. Pendência da F3.3 (vela REST recém-fechada gravada como
+  final) já corrigida na F3.4 (`KLINE_SETTLEMENT`). Dados observados só existem desde 2026-12-06:
+  limite de tempo de coleta, sem correção de código. `utc_*` seguem fora do git.
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -325,5 +331,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `main` em `cfa419e` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
 | 05.1 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.045 testes rastreados; smoke no store da F4.2 research_only) | `main` em `bb2c3e8` | [Checkpoint](../reviews/phase5.1-causal-replay.md) | Sem dado observado elegível para confirmatório; N4/N5 documentados |
 | 05.2 | verified (revisão 2026-12-08: B1–B3 corrigidos; gate Windows Python 3.14.4, 1.137 testes; smoke no dataset reconstruído research_only) | `main` em `f4ff831` | [Checkpoint](../reviews/phase5.2-execution-simulator.md) | Custo do risco vs simulador; só candles |
-| 05.3 | implemented (sem commit; gate 1.172 testes; revisão sem bloqueante) | `main` local | [Checkpoint](../reviews/phase5.3-performance.md) | Aprovação de publicação; desvio de entrada |
+| 05.3 | implemented (sem commit; gate 1.176 testes; revisão sem bloqueante; desvio de entrada resolvido) | `main` local | [Checkpoint](../reviews/phase5.3-performance.md) | Aprovação de publicação; margem/funding no benchmark |
 | 05.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

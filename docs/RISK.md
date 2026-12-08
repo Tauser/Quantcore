@@ -70,8 +70,18 @@ dão o mesmo resultado, tamanho, limites e exposição.
 - A exposição da posição nova é medida ao maior valor entre entrada e mark.
 - Preenchimento do stop com gap declarado: `stop_fill = stop × (1 ∓ stop_gap_rate)`.
   Stops não garantem execução, e o gap é uma premissa, não uma medida.
-- Perda por unidade: `|entrada − stop_fill| + (entrada + stop_fill) × (fee + slippage)`.
-- Ganho por unidade: `|alvo − entrada| − (entrada + alvo) × (fee + slippage)`.
+- Margem de gap de entrada: o tamanho usa a pior entrada `worst = entrada × (1 ± entry_gap_rate)`
+  (long para cima, short para baixo), exposta como `sizing.max_entry_price`. O simulador usa esse
+  valor como `price_protection` da ordem a mercado e cancela o fill se a abertura passar dele
+  (`price_protection`). Assim a perda não passa do orçamento por gap de entrada; um gap maior
+  que a margem deixa a ordem sem fill, e não estoura o risco.
+  Limites declarados: o dimensionamento usa a pior entrada também para entradas limit (mais
+  conservador que o necessário); no short a proteção limita o fill por baixo, não por cima, então
+  um gap para cima não é coberto pelo teto de exposição (o ledger ainda limita caixa e margem);
+  mudar o default altera fingerprints e `decision_id`, e os smokes anteriores à 05.4 deixam de
+  reproduzir byte a byte.
+- Perda por unidade: `|worst − stop_fill| + (worst + stop_fill) × (fee + slippage)`.
+- Ganho por unidade: `|alvo − worst| − (worst + alvo) × (fee + slippage)`.
 - O risco/retorno líquido (ganho ÷ perda) precisa ser ≥ `min_reward_to_risk`.
 - Orçamento: `equity × risk_per_trade`. Quantidade pedida: orçamento ÷ perda por
   unidade, arredondada para baixo ao lote.
@@ -111,6 +121,7 @@ de ρ. Um short num ativo com ρ negativo anda junto com uma intenção long.
 | `max_consecutive_failures` | 3 | abstenções por entrada indisponível |
 | `recovery_decisions` / `recovery_size_fraction` | 5 / 50 % | |
 | `fee_rate` / `slippage_rate` / `stop_gap_rate` | 0,10 % / 0,05 % / 0,20 % por lado | premissas, não fills medidos |
+| `entry_gap_rate` | 1 % | margem de gap da entrada a mercado; premissa |
 | `min_reward_to_risk` | 1 (líquido) | |
 | `max_entry_deviation` | 1 % do mark | |
 | `max_input_age` | 60 s | marks, book, volatilidade e correlação |

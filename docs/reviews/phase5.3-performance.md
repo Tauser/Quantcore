@@ -30,5 +30,13 @@ Achado próprio: ordenar fills por `fill_id` embaralhava fills no mesmo instante
 - Mesmo alinhado, 4 de 60 passam do orçamento: o risco dimensiona pelo fechamento e o market preenche na abertura seguinte (até ~1% acima). Pendência de contrato risco/execução.
 - Amostras pequenas: intervalos de expectancy e hit rate indefinidos no run de 10 trades.
 
+## Desvio de entrada (resolvido em 2026-12-08)
+Opção C: `RiskPolicy.entry_gap_rate` (1 %) dimensiona contra a pior entrada, e a ordem a mercado leva
+`price_protection` (`sizing.max_entry_price`); o simulador cancela o fill acima dela. Gate: 1.176
+testes. Smoke repetido (`.artifacts/phase5.4pre/`): com a margem, os quatro runs rejeitam os 1.393
+sinais, inclusive o diagnóstico R/R 0,5, e portanto 0 trades acima do orçamento. Os pisos não foram
+afrouxados. Leitura: a distância de stop/alvo das estratégias de referência não cobre custos mais gap
+de 1 %; não há sinal negociável nesse dataset.
+
 ## Pendências
-Gate completo (`scripts/check.py`), decisão sobre o desvio de entrada, margem/liquidação e funding no benchmark, STATE/HANDOFF.
+Margem/liquidação e funding no benchmark.
