@@ -13,6 +13,7 @@ from quantcore.execution.model import ExecutionModel
 from quantcore.execution.orders import Fill, Order
 from quantcore.execution.simulator import ExecutionSimulator, SimulationError
 from quantcore.quantitative.indicator_types import IndicatorBar
+from quantcore.risk.contracts import RiskPolicy
 from quantcore.risk.decision import RiskDecision
 from quantcore.strategy.contracts import StrategyDecision
 
@@ -162,3 +163,43 @@ def run_sensitivity(
         spread=max(values) - min(values),
         conservative_value=min(point.value for point in conservative),
     )
+
+
+def aligned_risk_policy(
+    policy: RiskPolicy, model: ExecutionModel, *, expected_participation: Decimal
+) -> RiskPolicy:
+    """The policy with its per-side costs set from the execution model it will meet.
+
+    The Risk Engine budgets ``fee_rate + slippage_rate`` per side, while the simulator
+    charges the fee, half the spread, slippage and ``impact_rate * participation``. The
+    policy rate becomes the worst fee (maker or taker) and the slippage rate becomes the
+    sum of the other three at ``expected_participation``, the share of a bar's volume the
+    order is expected to take. It is a declared premise: an order above it can still cost
+    more, and ``max_participation`` of the model bounds it (see ``risk_cost_gap``).
+    """
+
+    if not 0 <= expected_participation <= model.max_participation:
+        raise ValueError("expected participation must lie in [0, the model's maximum]")
+    update = {
+        "fee_rate": max(model.taker_fee_rate, model.maker_fee_rate),
+        "slippage_rate": model.half_spread_rate
+        + model.slippage_rate
+        + model.impact_rate * expected_participation,
+    }
+    return RiskPolicy(**{**policy.model_dump(), **update})
+
+
+def risk_cost_gap(policy: RiskPolicy, model: ExecutionModel) -> Decimal:
+    """Worst per-side cost of the simulator minus the cost the policy budgets.
+
+    Positive: the Risk Engine under-budgets costs even at the model's maximum
+    participation. Zero or negative: the budget covers the model's per-side cost.
+    """
+
+    worst = (
+        max(model.taker_fee_rate, model.maker_fee_rate)
+        + model.half_spread_rate
+        + model.slippage_rate
+        + model.impact_rate * model.max_participation
+    )
+    return worst - (policy.fee_rate + policy.slippage_rate)
