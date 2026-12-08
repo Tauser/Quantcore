@@ -1,6 +1,6 @@
 # QUANT CORE — handoff
 
-Atualizado em 2026-12-06 (America/Sao_Paulo).
+Atualizado em 2026-12-08 (America/Sao_Paulo).
 
 - Gerência integrada à estrutura oficial. As fases 2 a 9 têm autorização
   sequencial conforme o [ADR 0007](docs/adr/0007-governanca-e-execucao.md).
@@ -126,6 +126,13 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   fusão se abstinha em todos os cortes. Corrigido: qualquer abstenção bloqueia
   (`fusion_abstained:<motivo>`), smoke repetido com 0 sinal sob a fusão.
   [Checkpoint](docs/reviews/phase4.2-strategy-catalog.md)
+- F4.3 `verified` na branch `codex/risk-engine` em 2026-12-08. Risk Engine
+  (`quantcore.risk`): política versionada, carteira hipotética, limites, dimensionamento
+  com custos e gap, decisão `approve`/`reduce`/`reject`/`abstain` e circuit breaker.
+  A revisão corrigiu seis bloqueantes. Gate: 1.006 testes rastreados. Smoke com 4.424
+  intenções reais: sem book, a política padrão abstém e dispara o breaker. Gate F4
+  aprovado para pesquisa. [Checkpoint](docs/reviews/phase4.3-risk-engine.md) ·
+  [Matriz](docs/RISK.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.

@@ -1,6 +1,6 @@
 # Estado da execução — QUANT CORE
 
-Atualizado em 2026-12-06 (America/Sao_Paulo).
+Atualizado em 2026-12-08 (America/Sao_Paulo).
 
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
@@ -162,6 +162,23 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   mypy, pip check. Smoke repetido: 0 de 7.365 sinais com a fusão, sem fusão idêntico.
   Saída `.artifacts/fusion-gate/smoke-strategies.json`, sha256 `85c03a08…`.
   [Checkpoint](../reviews/phase4.2-strategy-catalog.md)
+- **F4.3 verified** Risk Engine em `quantcore.risk` (branch `codex/risk-engine`):
+  - `RiskPolicy` v1 versionada (defaults `simulation-conservative`), carteira hipotética,
+    marks, book, volatilidade, correlação e specs de instrumento;
+  - `RiskDecision` v1 `approve`/`reduce`/`reject`/`abstain`, com limites, motivos,
+    versões, fingerprints e exposição pós-decisão simulada;
+  - circuit breaker com transições, reset explícito (drawdown calculado da carteira) e
+    recuperação com tamanho reduzido.
+
+  Revisão independente em 2026-12-08 (subagente, sem revisor humano): seis bloqueantes
+  corrigidos com teste (limites na entrada e não no mark, intenção já invalidada, idade
+  por publicação, reset com drawdown do chamador, falhas zeradas por rejeições, alavancagem
+  acima do limite pelos custos) e seis não bloqueantes corrigidos. N5 registrado. Gate no
+  Windows em 2026-12-08: Python 3.14.4, mypy em 126 arquivos, 1.006 testes rastreados
+  (1.046 com os utc_*), pip check. Smoke em 1.448 cortes da base da F4.2 com 4.424
+  intenções: a política padrão abstém sem book e dispara o breaker; a de pesquisa sem book
+  reduz 11 e rejeita 4.413, com replay idêntico. Gate F4 aprovado para pesquisa.
+  [Checkpoint](../reviews/phase4.3-risk-engine.md) · [Matriz](../RISK.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -171,7 +188,10 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
   USD-M como limitação documentada ([ADR 0008](../adr/0008-limitacao-utc-usdm.md)).
   O bloqueio confirmatório em código permanece e não impede o gate F2.
 - **Gate integrado F2** Aprovado em 2026-12-05: 772 testes, Ruff, mypy em 83 arquivos, pip check e harness. [Relatório](../reviews/phase2-integrated.md)
-- **Próxima ação** Iniciar a 04.3 (Risk Engine). Pendências da 04.2:
+- **Próxima ação** Integrar a F4.3 na `main` (após aprovação) e iniciar a 05.1.
+  Pendências da 04.3: `Resolution` sem venue, contagem de falhas global, sem netting
+  nem redução de posição que passou do limite por deriva, book real simultâneo e tick/
+  lote lidos da venue. Pendências da 04.2:
   - sweep por trades e book, confirmação por derivativos e cross-venue, e rotação por
     fusão, todos dependentes de dados;
   - validação de `liquidity-sweep@1` (F5);
@@ -259,4 +279,5 @@ Atualizado em 2026-12-06 (America/Sao_Paulo).
 | 03.4 | verified (escopo parcial explícito; revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 851 testes rastreados; smoke de 24 h Binance+OKX research_only) | `main` (commit da F3.4) | [Checkpoint](../reviews/phase3.4-anomaly-cross-venue.md) | Taxas reais de transient/add-cancel/mirror pendentes (coleta com relógio qualificado); FVG 1m pouco seletivo |
 | 03.5 | verified (revisão 2026-12-06 sem bloqueante pendente; gate Windows Python 3.14.4, 876 testes rastreados; smoke de 60 dias Binance Spot 5m research_only, eventos retrospectivos) | `main` (commit da F3.5) | [Checkpoint](../reviews/phase3.5-sessions-events.md) | LSE sem horário oficial; verificador sem checagem de coluna; virada de mês sem dado real; relógio do PC sem NTP |
 | 03.6 | verified (revisão 2026-12-06: B1–B3 corrigidos, B4 documentado; gate Windows Python 3.14.4, 899 testes rastreados; smoke em 297 cortes reais research_only; gate F3 aprovado para pesquisa) | `main` (commit da F3.6) | [Checkpoint](../reviews/phase3.6-market-fusion.md) · [Relatório F3](../reviews/phase3-integrated.md) | v1 sem ranking em dado real (uma população); `known_at` no contrato; embargo dev/holdout |
-| 04.3–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 04.3 | verified (revisão 2026-12-08: B1–B6 corrigidos; gate Windows Python 3.14.4, 1.006 testes rastreados; smoke em 4.424 intenções reais research_only; gate F4 aprovado para pesquisa) | `codex/risk-engine` | [Checkpoint](../reviews/phase4.3-risk-engine.md) | N5; netting; book real; specs da venue |
+| 05.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
