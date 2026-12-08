@@ -133,6 +133,17 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   intenções reais: sem book, a política padrão abstém e dispara o breaker. Gate F4
   aprovado para pesquisa. [Checkpoint](docs/reviews/phase4.3-risk-engine.md) ·
   [Matriz](docs/RISK.md)
+- F5.1 `verified` na branch `codex/causal-replay` em 2026-12-08. Dataset congelado e
+  replay causal (`quantcore.backtest`):
+  - modos observado (commit qualificado) e reconstruído (premissa declarada, nunca
+    confirmatório);
+  - manifesto com hash externo e relógio simulado;
+  - checkpoint e consumo Strategy/Risk/Feature;
+  - `known_at` na evidência, que resolve o B4 da F3.6.
+
+  A revisão corrigiu três bloqueantes. Gate: 1.045 testes rastreados. No smoke, o
+  backfill só é observado a partir de 2026-12-06, e o reconstruído tem paridade com a
+  F4.2. [Checkpoint](docs/reviews/phase5.1-causal-replay.md)
 - [AGENTS.md](AGENTS.md#inicialização-e-continuidade) é a entrada permanente.
   Um pedido de continuidade aciona a retomada. Pedidos pontuais seguem o
   escopo indicado.
