@@ -226,6 +226,7 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   limite de tempo de coleta, sem correção de código. `utc_*` seguem fora do git.
 - **F5.4 implementada (sem commit)** `quantcore.eventstudy`: protocolo congelado, controles pareados, placebos, correção de família, holdout e veredito com teto exploratório. Revisão independente: quatro bloqueantes corrigidos. Gate no Windows: 1.226 testes. Smoke real (60 dias, 5 símbolos): SES-01 e EH-05 inconclusivos por amostra; EH-03 não avaliável. Gate F5 consolidado. [Checkpoint](../reviews/phase5.4-event-study.md) · [Referência](../EVENT_STUDY.md)
 - **F6 verified (integrada na `main`)** `quantcore.optimization` e `quantcore.validation`: busca Grid/Random, walk-forward com purge e embargo, holdout de toque único, robustez, veredito e Model Registry. Revisão independente: quatro bloqueantes corrigidos. Gate no Windows: 1.293 testes. Smoke real com avaliador de brinquedo rejeitado pelo harness. Gate F6 para pesquisa. [Checkpoint](../reviews/phase6-optimization-validation.md) · [Referência](../OPTIMIZATION.md)
+- **F7.1 implementada (sem commit)** `quantcore.paper`: motor de paper trading em tempo real, journal atômico, recuperação, guarda fail-closed, feed público em memória (sem gravar dados de mercado, decisão do PO). Revisão: 2 bloqueantes corrigidos. Gate: 1.301 testes. Smoke real de 4 min ok. [Checkpoint](../reviews/phase7.1-paper-engine.md) · [Referência](../PAPER.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -336,4 +337,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 05.3 | implemented (sem commit; gate 1.176 testes; revisão sem bloqueante; desvio de entrada resolvido) | `main` local | [Checkpoint](../reviews/phase5.3-performance.md) | Aprovação de publicação; margem/funding no benchmark |
 | 05.4 | implemented (sem commit; revisão: 4 bloqueantes corrigidos; gate 1.226 testes; smoke real inconclusivo) | `main` local | [Checkpoint](../reviews/phase5.4-event-study.md) · [Gate F5](../reviews/phase5-integrated.md) | Aprovação de publicação; dados prospectivos |
 | 06.1–06.2 | verified (revisão: 4 bloqueantes corrigidos; gate 1.293 testes; smoke real research_only) | `main` | [Checkpoint](../reviews/phase6-optimization-validation.md) | Dados prospectivos; bloqueantes abertos no checkpoint |
-| 07.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 07.1 | implemented (sem commit; revisão: 2 bloqueantes corrigidos; gate 1.301 testes; smoke real exploratory) | `main` local | [Checkpoint](../reviews/phase7.1-paper-engine.md) | Aprovação de publicação; funding atrasado; sem book ao vivo |
+| 07.2–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

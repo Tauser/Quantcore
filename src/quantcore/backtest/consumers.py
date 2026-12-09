@@ -34,10 +34,24 @@ from quantcore.strategy.engine import Strategy, StrategyContext
 type EvidenceFn = Callable[
     [tuple[IndicatorBar, ...], SeriesId, timedelta, datetime], Iterable[MarketEvidence]
 ]
-type FusionFn = Callable[
-    [SeriesRef, tuple[MarketEvidence, ...], ReplayView], AssetAssessment | None
-]
+type FusionFn = Callable[[SeriesRef, tuple[MarketEvidence, ...], "BarView"], AssetAssessment | None]
 type RequestFn = Callable[[StrategyDecision, ReplayView], RiskRequest | None]
+
+
+class BarView(Protocol):
+    """What a strategy step reads: the cutoff and the bars known at it.
+
+    ``ReplayView`` is one implementation; the paper engine's live view is another, so
+    the same ``StrategyStep`` serves a replay and a real-time run.
+    """
+
+    as_of: datetime
+
+    def bars(self, series: SeriesRef, window: int | None = None) -> tuple[IndicatorBar, ...]: ...
+
+    def aggregate(
+        self, series: SeriesRef, step: timedelta, window: int | None = None
+    ) -> tuple[IndicatorBar, ...]: ...
 
 
 class Consumer(Protocol):
@@ -134,7 +148,7 @@ class StrategyStep:
         self.fusion = fusion
         self.assets = dict(assets or {})
 
-    def decisions(self, view: ReplayView) -> tuple[StrategyDecision, ...]:
+    def decisions(self, view: BarView) -> tuple[StrategyDecision, ...]:
         decisions: list[StrategyDecision] = []
         for ref in sorted(self.series, key=lambda item: item.key):
             step = self.step or ref.step

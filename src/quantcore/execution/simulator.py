@@ -30,7 +30,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
+from typing import Self
 
+from pydantic import BaseModel, ConfigDict
+
+from quantcore.domain.ohlcv import ExactDecimal, UTCTimestamp
 from quantcore.execution.ledger import Ledger, LedgerEntry
 from quantcore.execution.model import CONTEXT, ExecutionModel
 from quantcore.execution.orders import (
@@ -42,10 +46,11 @@ from quantcore.execution.orders import (
     OrderStatus,
 )
 from quantcore.quantitative.indicator_types import IndicatorBar
-from quantcore.risk.contracts import BookState, InstrumentSpec
+from quantcore.risk.contracts import BookState, InstrumentSpec, Text
 from quantcore.risk.decision import RiskDecision
 
 _ZERO = Decimal(0)
+_Frozen = ConfigDict(frozen=True, extra="forbid", strict=True)
 
 
 class SimulationError(RuntimeError):
@@ -83,6 +88,49 @@ class _Record:
     @property
     def live(self) -> bool:
         return self.status not in TERMINAL
+
+
+class RecordSnapshot(BaseModel):
+    model_config = _Frozen
+
+    order: Order
+    status: OrderStatus
+    active_at: UTCTimestamp | None
+    filled: ExactDecimal
+    notional: ExactDecimal
+    fees: ExactDecimal
+    triggered: bool
+    reserved: bool
+    cancel_at: UTCTimestamp | None
+    blocked: int
+    fills: int
+    events: tuple[OrderEvent, ...]
+
+
+class ApprovalSnapshot(BaseModel):
+    model_config = _Frozen
+
+    decision_id: Text
+    key: Text
+    side: Text
+    quantity: ExactDecimal
+    as_of: UTCTimestamp
+    used: ExactDecimal
+
+
+class SimulatorSnapshot(BaseModel):
+    """Everything the simulator remembers; the ledger has its own snapshot."""
+
+    model_config = _Frozen
+
+    model_fingerprint: Text
+    require_risk_approval: bool
+    clock: UTCTimestamp | None
+    marks: tuple[tuple[Text, ExactDecimal], ...]
+    last_open: tuple[tuple[Text, UTCTimestamp], ...]
+    records: tuple[RecordSnapshot, ...]
+    approvals: tuple[ApprovalSnapshot, ...]
+    liquidations: tuple[LedgerEntry, ...]
 
 
 def _floor(value: Decimal, step: Decimal) -> Decimal:
@@ -297,6 +345,20 @@ class ExecutionSimulator:
 
     def reports(self) -> tuple[OrderReport, ...]:
         return tuple(self.report(order_id) for order_id in sorted(self._records))
+
+    def event_counts(self) -> dict[str, int]:
+        """Number of lifecycle events each order has so far (a journaling cursor)."""
+
+        return {order_id: len(rec.events) for order_id, rec in self._records.items()}
+
+    def events_after(self, counts: dict[str, int]) -> tuple[tuple[str, int, OrderEvent], ...]:
+        """Events recorded since ``counts`` was taken, as (order id, index, event)."""
+
+        fresh: list[tuple[str, int, OrderEvent]] = []
+        for order_id, rec in self._records.items():
+            for index in range(counts.get(order_id, 0), len(rec.events)):
+                fresh.append((order_id, index, rec.events[index]))
+        return tuple(fresh)
 
     def live_orders(self) -> tuple[Order, ...]:
         return tuple(r.order for r in self._records.values() if r.live)
@@ -591,6 +653,82 @@ class ExecutionSimulator:
                     self._close(rec, bar.end_at, "canceled", "liquidated")
 
     # ---------------------------------------------------------------- utilities
+
+    def snapshot(self) -> SimulatorSnapshot:
+        return SimulatorSnapshot(
+            model_fingerprint=self._fingerprint,
+            require_risk_approval=self.require_risk_approval,
+            clock=self.clock,
+            marks=tuple(sorted(self.marks.items())),
+            last_open=tuple(sorted(self._last_open.items())),
+            records=tuple(
+                RecordSnapshot(
+                    order=rec.order,
+                    status=rec.status,
+                    active_at=rec.active_at,
+                    filled=rec.filled,
+                    notional=rec.notional,
+                    fees=rec.fees,
+                    triggered=rec.triggered,
+                    reserved=rec.reserved,
+                    cancel_at=rec.cancel_at,
+                    blocked=rec.blocked,
+                    fills=rec.fills,
+                    events=tuple(rec.events),
+                )
+                for rec in self._records.values()
+            ),
+            approvals=tuple(
+                ApprovalSnapshot(
+                    decision_id=decision_id,
+                    key=item.key,
+                    side=item.side,
+                    quantity=item.quantity,
+                    as_of=item.as_of,
+                    used=item.used,
+                )
+                for decision_id, item in sorted(self._approvals.items())
+            ),
+            liquidations=tuple(self.liquidations),
+        )
+
+    @classmethod
+    def restore(
+        cls,
+        snapshot: SimulatorSnapshot,
+        model: ExecutionModel,
+        specs: Sequence[InstrumentSpec],
+        ledger: Ledger,
+    ) -> Self:
+        """Rebuild a simulator over an already restored ledger; the model must be the same."""
+
+        if snapshot.model_fingerprint != model.fingerprint():
+            raise SimulationError("the snapshot was taken under another execution model")
+        sim = cls(model, specs, ledger, require_risk_approval=snapshot.require_risk_approval)
+        sim.clock = snapshot.clock
+        sim.marks = dict(snapshot.marks)
+        sim._last_open = dict(snapshot.last_open)
+        sim.liquidations = list(snapshot.liquidations)
+        for item in snapshot.records:
+            sim._records[item.order.order_id] = _Record(
+                order=item.order,
+                status=item.status,
+                active_at=item.active_at,
+                filled=item.filled,
+                notional=item.notional,
+                fees=item.fees,
+                triggered=item.triggered,
+                reserved=item.reserved,
+                cancel_at=item.cancel_at,
+                blocked=item.blocked,
+                fills=item.fills,
+                events=list(item.events),
+            )
+        for approval in snapshot.approvals:
+            sim._approvals[approval.decision_id] = _Approval(
+                approval.key, approval.side, approval.quantity, approval.as_of, approval.used
+            )
+        return sim
 
     def fingerprint(self) -> str:
         digest = hashlib.sha256(self._fingerprint.encode())

@@ -119,6 +119,34 @@ class Reconciliation(BaseModel):
     ledger_fingerprint: str
 
 
+class PositionSnapshot(BaseModel):
+    model_config = _Frozen
+
+    key: Text
+    quantity: ExactDecimal
+    average: ExactDecimal
+    opened_at: UTCTimestamp | None
+    reference: str
+
+
+class LedgerSnapshot(BaseModel):
+    """Whole state of a ledger, restorable and checked by ``reconcile`` on restore."""
+
+    model_config = _Frozen
+
+    initial_cash: ExactDecimal
+    currency: Text
+    cash: ExactDecimal
+    peak: ExactDecimal
+    realized: ExactDecimal
+    fees: ExactDecimal
+    funding: ExactDecimal
+    last_at: UTCTimestamp | None
+    positions: tuple[PositionSnapshot, ...]
+    entries: tuple[LedgerEntry, ...]
+    digests: tuple[tuple[Text, Text], ...]
+
+
 class _Pos:
     __slots__ = ("average", "opened_at", "quantity", "reference")
 
@@ -174,6 +202,12 @@ class Ledger:
     @property
     def entries(self) -> tuple[LedgerEntry, ...]:
         return tuple(self._entries)
+
+    @property
+    def last_at(self) -> datetime | None:
+        """Time of the newest entry; later entries may not be older than it."""
+
+        return self._last_at
 
     def quantity(self, key: str) -> Decimal:
         position = self._positions.get(key)
@@ -514,6 +548,62 @@ class Ledger:
         return tuple(entries)
 
     # --------------------------------------------------------------- audit trail
+
+    def snapshot(self) -> LedgerSnapshot:
+        """Serialisable state; restoring it yields an identical ledger (same fingerprint)."""
+
+        return LedgerSnapshot(
+            initial_cash=self.initial_cash,
+            currency=self.currency,
+            cash=self.cash,
+            peak=self.peak,
+            realized=self.realized,
+            fees=self.fees,
+            funding=self.funding,
+            last_at=self._last_at,
+            positions=tuple(
+                PositionSnapshot(
+                    key=key,
+                    quantity=pos.quantity,
+                    average=pos.average,
+                    opened_at=pos.opened_at,
+                    reference=pos.reference,
+                )
+                for key, pos in sorted(self._positions.items())
+            ),
+            entries=tuple(self._entries),
+            digests=tuple(sorted(self._digests.items())),
+        )
+
+    @classmethod
+    def restore(
+        cls, snapshot: LedgerSnapshot, specs: Sequence[InstrumentSpec], model: ExecutionModel
+    ) -> Self:
+        """Rebuild a ledger from a snapshot; refuse one that does not reconcile."""
+
+        ledger = cls(snapshot.initial_cash, snapshot.currency, specs, model)
+        ledger.cash = snapshot.cash
+        ledger.peak = snapshot.peak
+        ledger.realized = snapshot.realized
+        ledger.fees = snapshot.fees
+        ledger.funding = snapshot.funding
+        ledger._last_at = snapshot.last_at
+        for item in snapshot.positions:
+            if item.key not in ledger.specs:
+                raise LedgerError(f"snapshot holds {item.key} without an instrument spec")
+            pos = _Pos()
+            pos.quantity, pos.average = item.quantity, item.average
+            pos.opened_at, pos.reference = item.opened_at, item.reference
+            ledger._positions[item.key] = pos
+        ledger._entries = list(snapshot.entries)
+        ledger._by_id = {entry.entry_id: entry for entry in snapshot.entries}
+        ledger._digests = dict(snapshot.digests)
+        if len(ledger._by_id) != len(snapshot.entries):
+            raise LedgerError("snapshot journal repeats an entry id")
+        check = ledger.reconcile()
+        if not check.ok:
+            raise LedgerError(f"snapshot does not reconcile: {'; '.join(check.issues)}")
+        return ledger
 
     def fingerprint(self) -> str:
         digest = hashlib.sha256(f"{self.initial_cash}|{self.currency}".encode())
