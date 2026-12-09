@@ -664,7 +664,7 @@ class PaperEngine:
                 del self._blocked[key]
             self.guard.note_bar(key, bar.available_at)
             marks = self._marks()
-            self.ledger.observe(marks, bar.available_at)
+            valuation = self.ledger.observe(marks, bar.available_at)
             reasons = self._gate(key, bar, decide)
             unit.blocked = reasons
             summary: dict[str, object] = {
@@ -673,6 +673,8 @@ class PaperEngine:
                 "hash": bar_hash(bar),
                 "fills": len(fills),
                 "decided": not reasons,
+                "equity": str(valuation.equity),
+                "gross": str(valuation.gross),
             }
             if reasons:
                 summary["blocked_by"] = list(reasons)
@@ -1045,6 +1047,7 @@ class PaperEngine:
             "breaker": self.breaker.status,
             "unobserved_bars": self._unobserved,
             "equity": str(valuation.equity),
+            "peak_equity": str(max(self.ledger.peak, valuation.equity)),
             "cash": str(valuation.cash),
             "positions": list(self.ledger.keys()),
             "live_orders": len(self.sim.live_orders()),

@@ -41,8 +41,16 @@ from quantcore.market_data.websocket import (
     decode_frame,
     normalize_message,
 )
-from quantcore.paper.engine import PaperEngine
+from quantcore.paper.engine import IngestResult
 from quantcore.quantitative.indicator_types import IndicatorBar
+
+
+class BarSink(Protocol):
+    """What the feed drives: one engine, or a fleet of them over the same candles."""
+
+    def ingest(self, key: str, bar: IndicatorBar, *, decide: bool = True) -> IngestResult: ...
+
+    def set_connected(self, connected: bool, note: str = "") -> None: ...
 
 
 class FrameSocket(Protocol):
@@ -248,7 +256,7 @@ class RunStats:
 
 
 async def run(
-    engine: PaperEngine,
+    engine: BarSink,
     feed: LiveKlineFeed,
     stop: asyncio.Event,
     *,

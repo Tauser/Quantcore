@@ -121,6 +121,8 @@ def test_the_account_trades_reconciles_and_is_deterministic(
             "hash",
             "fills",
             "decided",
+            "equity",
+            "gross",
             "signals",
             "orders",
             "skipped",

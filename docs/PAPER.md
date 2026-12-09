@@ -71,6 +71,20 @@ simulador, verifica a cadeia de hashes, exige que o journal de ledger e de orden
 ao estado materializado e que nenhum evento de conta esteja à frente do checkpoint. Qualquer
 divergência é `RecoveryError`.
 
+## Monitoramento e comparação (F7.2)
+
+| Módulo | Conteúdo |
+| --- | --- |
+| `fleet.py` | `PaperFleet`: uma conta isolada por estratégia (journal próprio), mesmos candles, janela, universo e premissas de execução e risco; nada seleciona um vencedor |
+| `monitor.py` | `build_report` (cobertura, atividade, motivos de abstenção e bloqueio, métricas do Performance Engine sobre a curva de equity e os fills do journal), `evaluate_alerts`/`write_alerts` (JSONL local, sem repetir alerta igual), `divergence` (paper × replay ideal dos mesmos candles) |
+| `scripts/soak_paper.py` | soak configurável (duração, intervalo de restart, símbolos); mede RSS, CPU e tamanho do journal, reconcilia após cada restart; nunca roda sozinho |
+
+Regras do relatório: a curva de equity é a do fechamento de cada candle da série de referência,
+um passo exato (trecho contínuo mais recente após uma lacuna); `assessment` é só
+`no_activity`, `inconclusive` (amostra abaixo dos mínimos) ou `observed`, e **nunca** aprova;
+todo relatório carrega a nota de que o resultado é simulado. Estratégias que não passam do
+`inconclusive` ou `no_activity` ficam registradas como tal, não ranqueadas.
+
 ## Limites
 
 - Só candles: sem book real em tempo real (`report_book` existe e é testado; sem book a
