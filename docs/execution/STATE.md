@@ -231,6 +231,7 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - **F8.1 implementada (sem commit)** `quantcore.macro`: FRED/ALFRED com chave fora do Git, store local de vintages, qualificação, leitura point-in-time, surpresa só com consenso anterior (indisponível hoje), calendário de releases e eventos EH-04. Smoke real: 13 de 14 datasets qualificados. [Checkpoint](../reviews/phase8.1-macro-intelligence.md) · [Referência](../MACRO.md)
 - **F8.2 implementada (sem commit)** `quantcore.onchain`: cadeia e mempool via mempool.space, reorg e leitura as-of, métricas versionadas, métricas avançadas não qualificadas (sem valores inventados), eventos EH-01/EH-02. [Checkpoint](../reviews/phase8.2-bitcoin-onchain.md) · [Referência](../ONCHAIN.md)
 - **F8.3 implementada (sem commit)** `quantcore.news`: fontes oficiais qualificadas, conteúdo externo tratado como dado, dedup com versões, verified_news só com fontes independentes, fluxos não qualificados, eventos EH-06. [Checkpoint](../reviews/phase8.3-news-events.md) · [Referência](../NEWS.md)
+- **F8.4 implementada (sem commit)** `quantcore.ai`: relatórios citados e validados, fallback determinístico, provedor offline por padrão, sem autoridade financeira. [Checkpoint](../reviews/phase8.4-ai-intelligence.md) · [Referência](../AI.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -345,5 +346,6 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 07.2 | implemented (sem commit; gate 1.308 testes; soak real exploratory; gate F7 consolidado) | `main` local | [Checkpoint](../reviews/phase7.2-paper-monitoring.md) · [Gate F7](../reviews/phase7-integrated.md) | Aprovação de publicação; sem estratégia aprovada; sem book ao vivo |
 | 08.1 | verified (revisão: 1 bloqueante corrigido; gate 1.326 testes; smoke real FRED) | `main` em `57592b8` | [Checkpoint](../reviews/phase8.1-macro-intelligence.md) | Aprovação de publicação; sem consenso; só FRED |
 | 08.2 | verified (revisão: 2 bloqueantes corrigidos; gate 1.341 testes; smoke real mempool.space) | `main` em `52d6010` | [Checkpoint](../reviews/phase8.2-bitcoin-onchain.md) | Aprovação de publicação; sem Bitcoin Core; métricas avançadas não qualificadas |
-| 08.3 | implemented (sem commit; 14 testes; smoke real com 3 feeds oficiais, GDELT 429) | `main` local | [Checkpoint](../reviews/phase8.3-news-events.md) | Aprovação de publicação; GDELT; sem fornecedor licenciado |
-| 08.4–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 08.3 | verified (revisão: 4 bloqueantes corrigidos; gate 1.360 testes; smoke real SEC/Fed/BCE) | `main` em `8b2b138` | [Checkpoint](../reviews/phase8.3-news-events.md) | Aprovação de publicação; GDELT; sem fornecedor licenciado |
+| 08.4 | implemented (sem commit; 13 testes; smoke offline) | `main` local | [Checkpoint](../reviews/phase8.4-ai-intelligence.md) | Aprovação de publicação; sem provedor real |
+| 08.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

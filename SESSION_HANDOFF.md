@@ -175,3 +175,4 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - F8.1 implementada na `main` local, sem commit: `quantcore.macro` (FRED/ALFRED, vintages, point-in-time, releases). Chave em `.env` (fora do Git). Smoke real ok. Próximo: 08.2 (on-chain Bitcoin). [Checkpoint](docs/reviews/phase8.1-macro-intelligence.md)
 - F8.2 implementada na `main` local, sem commit: `quantcore.onchain` (mempool.space, reorg, métricas, avançadas não qualificadas). Próximo: 08.3 (notícias e eventos). [Checkpoint](docs/reviews/phase8.2-bitcoin-onchain.md)
 - F8.3 implementada na `main` local, sem commit: `quantcore.news` (notícias, regulação, eventos institucionais). Próximo: 08.4 (IA: explicações e relatórios). [Checkpoint](docs/reviews/phase8.3-news-events.md)
+- F8.4 implementada na `main` local, sem commit: `quantcore.ai` (relatórios validados, offline). Próximo: 08.5 (fusão contextual e estudos ampliados). [Checkpoint](docs/reviews/phase8.4-ai-intelligence.md)
