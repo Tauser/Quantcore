@@ -597,7 +597,9 @@ def test_study_builders_produce_valid_frozen_ready_protocols() -> None:
     assert funding.exposure != interest.exposure and funding.family == interest.family
     assert all(p.oriented for p in families[1])
     assert {e.hypothesis_id for e in EXTENSIONS} == {"EH-01", "EH-02", "EH-04", "EH-06"}
-    assert all(e.status == "blocked_until_f8" for e in EXTENSIONS)
+    assert all(
+        e.status != "blocked_until_f8" and e.reason for e in EXTENSIONS
+    )  # each has a verdict
 
 
 def test_calendar_adapter_keeps_the_latest_version_and_known_at() -> None:

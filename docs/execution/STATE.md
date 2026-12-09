@@ -232,6 +232,7 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - **F8.2 implementada (sem commit)** `quantcore.onchain`: cadeia e mempool via mempool.space, reorg e leitura as-of, métricas versionadas, métricas avançadas não qualificadas (sem valores inventados), eventos EH-01/EH-02. [Checkpoint](../reviews/phase8.2-bitcoin-onchain.md) · [Referência](../ONCHAIN.md)
 - **F8.3 implementada (sem commit)** `quantcore.news`: fontes oficiais qualificadas, conteúdo externo tratado como dado, dedup com versões, verified_news só com fontes independentes, fluxos não qualificados, eventos EH-06. [Checkpoint](../reviews/phase8.3-news-events.md) · [Referência](../NEWS.md)
 - **F8.4 implementada (sem commit)** `quantcore.ai`: relatórios citados e validados, fallback determinístico, provedor offline por padrão, sem autoridade financeira. [Checkpoint](../reviews/phase8.4-ai-intelligence.md) · [Referência](../AI.md)
+- **F8.5 implementada (sem commit)** `quantcore.context` (fusão contextual com pesos congelados), EH-04 definido em código e executado com congelamento retroativo (inconclusivo, exploratório), estados de EH-01/02/06, matriz MI-01 a MI-10. [Checkpoint](../reviews/phase8.5-context-studies.md) · [Gate F8](../reviews/phase8-integrated.md) · [Referência](../CONTEXT.md)
 - **Checkpoint de continuidade** Protocolo do [AGENTS.md](../../AGENTS.md#inicialização-e-continuidade)
   validado com uma simulação de retomada a partir de `e8eb2df` e um pedido
   pontual restrito à documentação. Conferidos os dez passos e 54 referências
@@ -347,5 +348,6 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 | 08.1 | verified (revisão: 1 bloqueante corrigido; gate 1.326 testes; smoke real FRED) | `main` em `57592b8` | [Checkpoint](../reviews/phase8.1-macro-intelligence.md) | Aprovação de publicação; sem consenso; só FRED |
 | 08.2 | verified (revisão: 2 bloqueantes corrigidos; gate 1.341 testes; smoke real mempool.space) | `main` em `52d6010` | [Checkpoint](../reviews/phase8.2-bitcoin-onchain.md) | Aprovação de publicação; sem Bitcoin Core; métricas avançadas não qualificadas |
 | 08.3 | verified (revisão: 4 bloqueantes corrigidos; gate 1.360 testes; smoke real SEC/Fed/BCE) | `main` em `8b2b138` | [Checkpoint](../reviews/phase8.3-news-events.md) | Aprovação de publicação; GDELT; sem fornecedor licenciado |
-| 08.4 | implemented (sem commit; 13 testes; smoke offline) | `main` local | [Checkpoint](../reviews/phase8.4-ai-intelligence.md) | Aprovação de publicação; sem provedor real |
-| 08.5–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |
+| 08.4 | verified (revisão: 3 bloqueantes corrigidos; gate 1.378 testes; smoke offline) | `main` em `c368802` | [Checkpoint](../reviews/phase8.4-ai-intelligence.md) | Aprovação de publicação; sem provedor real |
+| 08.5 | implemented (sem commit; 15 testes; smoke offline; EH-04 inconclusivo; gate F8) | `main` local | [Checkpoint](../reviews/phase8.5-context-studies.md) · [Gate F8](../reviews/phase8-integrated.md) | Aprovação de publicação; convenções e pesos não validados |
+| 09.1–09.4 | planned | — | [Índice](../roadmap/INCREMENTOS.md) | Dependências e gates por incremento |

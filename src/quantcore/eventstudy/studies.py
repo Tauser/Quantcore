@@ -16,8 +16,9 @@ Declared reductions (each is a limit, not a hidden choice):
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from quantcore.intelligence.anomaly_controls import deduplicate
 from quantcore.intelligence.evidence import UNKNOWN, MarketEvidence
@@ -313,6 +314,81 @@ def events_from_calendar(
     )
 
 
+def eh04_protocols(
+    universe: Sequence[str], windows: Windows, step: timedelta = timedelta(minutes=5)
+) -> tuple[HypothesisProtocol]:
+    """EH-04 (macro releases): realized variance after the scheduled release of payroll or CPI.
+
+    The hypothesis does not need a consensus or a surprise: it asks only whether the hour after
+    a major release is more volatile than matched hours without one. A directional or surprise
+    version needs a consensus known before the event and stays ``blocked`` (see ``EXTENSIONS``).
+    """
+
+    pid = "EH-04.macro-release-volatility"
+    return (
+        _base(
+            hypothesis_id="EH-04",
+            protocol_id=pid,
+            family=FamilySpec(family_id="EH-04", members=(pid,)),
+            hypothesis="Realized variance in the first hour after a scheduled payroll or CPI "
+            "release exceeds the same hour of matched windows without a release.",
+            null="The abnormal variance change after macro releases has mean zero.",
+            universe=universe,
+            windows=windows,
+            step=step,
+            horizon=timedelta(hours=1),
+            direction="positive",
+            outcome_kind="variance_ratio",
+            outcome_definition=VARIANCE_DEFINITION,
+            exposure="macro_release",
+            inclusion=("first release of payroll or CPI at its assumed official release time",),
+            exclusion=("events whose estimation window overlaps an earlier event",),
+            controls=("session", "daytype", "volatility", "volume"),
+        ),
+    )
+
+
+def events_from_macro(
+    events: Iterable[object],
+    *,
+    keys: Sequence[str],
+    exposure: str,
+    release_time: time,
+    zone: str,
+    retrospective: bool = True,
+) -> tuple[StudyEvent, ...]:
+    """Study events from initial macro releases, one per series key.
+
+    The sources give release *dates*; the official release time (an assumption declared by
+    the caller, e.g. 08:30 America/New_York for BLS) places the event inside that day. The
+    release is public at that moment, so ``known_at`` equals the event time; that premise is
+    marked in the reference, and with ``retrospective`` (the history was read after the
+    fact) the study is capped as exploratory.
+    """
+
+    out: list[StudyEvent] = []
+    tz = ZoneInfo(zone)
+    for item in events:
+        series = getattr(item, "series_id", "macro")
+        vintage_day = getattr(item, "vintage", None)
+        if vintage_day is None:
+            continue
+        at = datetime.combine(vintage_day, release_time, tz).astimezone(UTC)
+        for key in keys:
+            out.append(
+                StudyEvent(
+                    event_id=f"{key}|macro|{series}|{vintage_day.isoformat()}",
+                    key=key,
+                    event_time=at,
+                    known_at=at,
+                    exposure=exposure,
+                    reference=f"macro:{series}:{vintage_day.isoformat()}:assumed_time_{release_time}"
+                    + (":retrospective" if retrospective else ""),
+                )
+            )
+    return tuple(sorted(out, key=lambda e: (e.event_time, e.key)))
+
+
 # --- F8 extension contract ------------------------------------------------------------
 
 
@@ -323,6 +399,7 @@ class ExtensionSpec:
     hypothesis_id: str
     needs: tuple[str, ...]
     status: str = "blocked_until_f8"
+    reason: str = ""
 
 
 EXTENSIONS: tuple[ExtensionSpec, ...] = (
@@ -332,15 +409,30 @@ EXTENSIONS: tuple[ExtensionSpec, ...] = (
             "mempool and block-interval events with first-observation time",
             "depth or spread history",
         ),
+        "not_assessable",
+        "blocks and mempool are observed only from the 08.2 start; no first-observation history "
+        "and no depth history exist, so any past window would be reconstructed hindsight",
     ),
-    ExtensionSpec("EH-02", ("halving block height and effective availability", "long BTC history")),
+    ExtensionSpec(
+        "EH-02",
+        ("halving block height and effective availability", "long BTC history"),
+        "not_assessable_sample",
+        "four halvings exist; the Binance Spot history starts in 2017, so at most two (2020, "
+        "2024) have candles: descriptive only, no inference",
+    ),
     ExtensionSpec(
         "EH-04",
         ("first-release macro values with vintages", "consensus available before the event"),
+        "protocol_ready_exploratory",
+        "eh04_protocols tests volatility after releases without a consensus; the directional "
+        "or surprise version stays blocked: no consensus source known before the event",
     ),
     ExtensionSpec(
         "EH-06",
         ("confirmed news events grouped by original event", "first verifiable availability"),
+        "not_assessable",
+        "news is observed only prospectively from 08.3 and the aggregator was rate limited: "
+        "no history of first availability to test against",
     ),
 )
 """Any of these becomes a study by emitting ``StudyEvent`` rows with ``known_at`` that
