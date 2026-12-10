@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse, Response
 
 from quantcore.api.errors import ApiError, ErrorDetail, ErrorResponse
+from quantcore.api.indicators import build_indicator_router
 from quantcore.api.market import build_market_router
 from quantcore.api.metrics import Metrics
 from quantcore.api.routes import HealthResponse, build_router
@@ -153,6 +154,8 @@ def create_app(
     app.include_router(
         build_market_router(live, metrics, config.api.max_streams), prefix=_API_PREFIX
     )
+
+    app.include_router(build_indicator_router(live), prefix=_API_PREFIX)
 
     @app.get(f"{_API_PREFIX}/metrics")
     def process_metrics() -> dict[str, object]:

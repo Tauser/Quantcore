@@ -16,9 +16,12 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { follow, get } from "./api.ts";
+import { type Drawing, DrawingLayer, type Point, type Shape, timeOf } from "./drawings.ts";
 import { type Bar, decimalsOf, heikinAshi, mergeBars, toBar, type WireCandle } from "./market.ts";
+import { type Context, type Indicator, useCompare, useIndicators } from "./overlays.ts";
 
 export type ChartKind = "candles" | "bars" | "line" | "area" | "heikin";
+export type Tool = "cursor" | "erase" | Shape;
 
 const PAGE = 500;
 const UP = "#089981";
@@ -61,13 +64,38 @@ function addPriceSeries(chart: IChartApi, kind: ChartKind): ISeriesApi<SeriesTyp
   });
 }
 
+type Handle = {
+  show: (count: number | null) => void;
+  abandon: () => void;
+  layer: DrawingLayer;
+  count: () => number;
+};
+
 export function Chart(props: {
   symbol: string;
   interval: string;
   kind: ChartKind;
   dark: boolean;
+  indicators: Indicator[];
+  compare: string[];
+  tool: Tool;
+  drawings: Drawing[];
+  replay: boolean;
+  onDrawings: (drawings: Drawing[]) => void;
+  onToolDone: () => void;
 }) {
-  const { symbol, interval, kind, dark } = props;
+  const { symbol, interval, kind, dark, replay } = props;
+  const latestProps = useRef(props);
+  latestProps.current = props;
+  const handle = useRef<Handle | null>(null);
+  const [context, setContext] = useState<Context | null>(null);
+  const [closedAt, setClosedAt] = useState(0);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [until, setUntil] = useState<number | null>(null);
+  const [total, setTotal] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [warning, setWarning] = useState("");
   const host = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Bar | null>(null);
   const [latest, setLatest] = useState<Bar | null>(null);
@@ -113,13 +141,104 @@ export function Chart(props: {
     let busy = true;
     let exhausted = false;
 
-    const derive = () => (shown = kind === "heikin" ? heikinAshi(bars) : bars);
+    // During replay only the first `limit` candles exist for the screen.
+    let limit: number | null = null;
+    const derive = () => {
+      const seen = limit === null ? bars : bars.slice(0, limit);
+      return (shown = kind === "heikin" ? heikinAshi(seen) : seen);
+    };
     const redraw = () => {
       derive();
       price.setData(shown.map((b) => priceData(kind, b)));
-      volume.setData(bars.map(volumeData));
+      volume.setData((limit === null ? bars : bars.slice(0, limit)).map(volumeData));
       setLatest(shown[shown.length - 1] ?? null);
+      setTotal(bars.length);
     };
+
+    const layer = new DrawingLayer(() => bars.map((b) => b.time), "#2962ff");
+    price.attachPrimitive(layer);
+    layer.set(latestProps.current.drawings, null);
+    handle.current = {
+      layer,
+      abandon: () => {
+        start = null;
+        layer.set(latestProps.current.drawings, null);
+      },
+      count: () => bars.length,
+      show: (count) => {
+        limit = count;
+        redraw();
+        setUntil(count === null ? null : (bars[count - 1]?.time ?? null));
+      },
+    };
+    const live: Context = { chart, dead: false };
+    setContext(live);
+
+    // Two clicks make a shape; the second one follows the pointer until then.
+    let start: Point | null = null;
+    const pointAt = (x: number, y: number): Point | null => {
+      const logical = chart.timeScale().coordinateToLogical(x);
+      const value = price.coordinateToPrice(y);
+      if (logical === null || value === null || !bars.length) return null;
+      return { time: timeOf(bars.map((b) => b.time), logical), price: Number(value.toPrecision(10)) };
+    };
+    // Pointer events of the element, not the chart's click: the chart takes two quick
+    // clicks as a double click and the second point of a shape would be lost.
+    const element = host.current!;
+    const inPricePane = (event: PointerEvent) => {
+      const box = element.getBoundingClientRect();
+      const x = event.clientX - box.left;
+      const y = event.clientY - box.top;
+      const inside = x <= chart.timeScale().width() && y <= chart.panes()[0].getHeight();
+      return inside ? { x, y } : null;
+    };
+    let pressed: { x: number; y: number } | null = null;
+    const down = (event: PointerEvent) => (pressed = inPricePane(event));
+    const up = (event: PointerEvent) => {
+      const { tool, drawings, onDrawings, onToolDone } = latestProps.current;
+      const at = inPricePane(event);
+      // A drag pans the chart; it is not a point.
+      if (tool === "cursor" || !at || !pressed) return;
+      if (Math.hypot(at.x - pressed.x, at.y - pressed.y) > 5) return;
+      if (tool === "erase") {
+        const found = layer.nearest(at.x, at.y, chart.timeScale().width());
+        if (found >= 0) onDrawings(drawings.filter((_, i) => i !== found));
+        return;
+      }
+      const point = pointAt(at.x, at.y);
+      if (!point) return;
+      if (tool === "hline") {
+        onDrawings([...drawings, { kind: tool, a: point, b: point }]);
+        onToolDone();
+      } else if (!start) {
+        start = point;
+        layer.set(drawings, { kind: tool, a: point, b: point });
+      } else {
+        const done: Drawing = { kind: tool, a: start, b: point };
+        start = null;
+        // A measurement is a look, not a drawing: it stays only until the next tool.
+        if (tool === "measure") layer.set(drawings, done);
+        else onDrawings([...drawings, done]);
+        onToolDone();
+      }
+    };
+    const move = (event: PointerEvent) => {
+      const { tool, drawings } = latestProps.current;
+      const at = inPricePane(event);
+      if (!start || !at || tool === "cursor" || tool === "erase") return;
+      const point = pointAt(at.x, at.y);
+      if (point) layer.set(drawings, { kind: tool, a: start, b: point });
+    };
+    element.addEventListener("pointerdown", down, true);
+    element.addEventListener("pointerup", up, true);
+    element.addEventListener("pointermove", move, true);
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      start = null;
+      layer.set(latestProps.current.drawings, null);
+      latestProps.current.onToolDone();
+    };
+    window.addEventListener("keydown", cancel);
     const load = async (before?: number) => {
       const query = before ? `&before=${new Date(before * 1000).toISOString()}` : "";
       const body = await get<{ items: WireCandle[] }>(
@@ -151,7 +270,7 @@ export function Chart(props: {
       }
     };
     const older = async () => {
-      if (busy || exhausted || !bars.length) return;
+      if (busy || exhausted || limit !== null || !bars.length) return;
       busy = true;
       try {
         const page = await load(bars[0].time);
@@ -189,7 +308,11 @@ export function Chart(props: {
           return;
         }
         if (bar.time === last.time) bars[bars.length - 1] = bar;
-        else bars.push(bar);
+        else {
+          bars.push(bar);
+          setClosedAt(bar.time);
+        }
+        if (limit !== null) return; // replay keeps its own present
         const next = derive()[shown.length - 1];
         price.update(priceData(kind, next));
         volume.update(volumeData(bar));
@@ -207,12 +330,46 @@ export function Chart(props: {
 
     return () => {
       abort.abort();
+      live.dead = true;
+      handle.current = null;
+      setContext(null);
+      setUntil(null);
+      window.removeEventListener("keydown", cancel);
+      element.removeEventListener("pointerdown", down, true);
+      element.removeEventListener("pointerup", up, true);
+      element.removeEventListener("pointermove", move, true);
       chart.remove();
       setHover(null);
       setLatest(null);
       setState("carregando");
     };
   }, [symbol, interval, kind, dark]);
+
+  useEffect(() => handle.current?.layer.set(props.drawings, null), [props.drawings, context]);
+  useEffect(() => {
+    // Back on the cursor, a finished measurement stays until another tool is picked.
+    if (props.tool !== "cursor") handle.current?.abandon();
+  }, [props.tool]);
+  useIndicators(context, symbol, interval, props.indicators, closedAt, until, setWarning);
+  useCompare(context, interval, props.compare, until);
+
+  useEffect(() => {
+    const count = handle.current?.count() ?? 0;
+    setPlaying(false);
+    setCursor(replay && count ? Math.max(1, count - 200) : null);
+  }, [replay, context]);
+  useEffect(() => {
+    if (state === "carregando") return;
+    handle.current?.show(cursor);
+  }, [cursor]);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(
+      () => setCursor((at) => (at === null || at >= total ? at : at + 1)),
+      1000 / speed,
+    );
+    return () => clearInterval(timer);
+  }, [playing, speed, total]);
 
   const bar = hover ?? latest;
   const change = bar && bar.open ? ((bar.close - bar.open) / bar.open) * 100 : 0;
@@ -229,9 +386,40 @@ export function Chart(props: {
             {bar.volume.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}
           </span>
         )}
-        <span className={state === "ao vivo" ? "up" : "warn"}>● {state}</span>
+        <span className={state === "ao vivo" && cursor === null ? "up" : "warn"}>
+          ● {cursor === null ? state : "replay"}
+        </span>
+        {warning && <span className="warn">{warning}</span>}
+        {cursor !== null && (
+          <span className="replay">
+            <input
+              type="range"
+              min={1}
+              max={total}
+              value={cursor}
+              aria-label="Posição do replay"
+              onChange={(e) => setCursor(Number(e.target.value))}
+            />
+            <button onClick={() => setPlaying(!playing)}>{playing ? "Pausar" : "Reproduzir"}</button>
+            <button onClick={() => setCursor(Math.min(total, cursor + 1))}>Avançar</button>
+            <select
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+              aria-label="Velocidade do replay"
+            >
+              {[1, 3, 10].map((v) => (
+                <option key={v} value={v}>
+                  {v} velas/s
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
       </div>
-      <div className="canvas" ref={host} />
+      <div
+        className={props.tool === "cursor" ? "canvas" : "canvas drawing"}
+        ref={host}
+      />
     </div>
   );
 }

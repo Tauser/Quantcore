@@ -31,7 +31,7 @@ _NOTE = "public Binance Spot, held in memory only; not a point-in-time record"
 HEARTBEAT_SECONDS = 10.0
 
 
-async def _upstream[T](call: Awaitable[T]) -> T:
+async def upstream[T](call: Awaitable[T]) -> T:
     """Turn source failures into typed errors without echoing the source."""
 
     try:
@@ -46,21 +46,23 @@ async def _upstream[T](call: Awaitable[T]) -> T:
         raise ApiError(502, "upstream_invalid", "the market source sent invalid data") from None
 
 
+async def resolve(market: LiveMarket, symbol: str) -> SpotSymbol:
+    if symbol.count("-") != 1:
+        raise invalid("symbol is BASE-QUOTE")
+    return await upstream(market.symbol(symbol.replace("-", "/").upper()))
+
+
+def interval_of(name: str) -> SpotInterval:
+    try:
+        return SpotInterval.parse(name)
+    except ValueError:
+        raise invalid("unsupported interval") from None
+
+
 def build_market_router(
     market: LiveMarket, metrics: Metrics, max_streams: int, heartbeat: float = HEARTBEAT_SECONDS
 ) -> APIRouter:
     router = APIRouter()
-
-    async def resolve(symbol: str) -> SpotSymbol:
-        if symbol.count("-") != 1:
-            raise invalid("symbol is BASE-QUOTE")
-        return await _upstream(market.symbol(symbol.replace("-", "/").upper()))
-
-    def interval_of(name: str) -> SpotInterval:
-        try:
-            return SpotInterval.parse(name)
-        except ValueError:
-            raise invalid("unsupported interval") from None
 
     @router.get("/market/symbols")
     async def symbols(
@@ -76,7 +78,7 @@ def build_market_router(
                 "base": s.base_asset,
                 "quote": s.quote_asset,
             }
-            for s in (await _upstream(market.symbols())).values()
+            for s in (await upstream(market.symbols())).values()
             if (wanted is None or s.quote_asset == wanted)
             and (needle is None or needle in s.source_symbol)
         ]
@@ -92,8 +94,8 @@ def build_market_router(
         if before is not None and (before.tzinfo is None or before.year < 2000):
             raise invalid("before is a UTC timestamp after 2000")
         step = interval_of(interval)
-        rows = await _upstream(
-            market.candles(await resolve(symbol), step, limit=limit, before=before)
+        rows = await upstream(
+            market.candles(await resolve(market, symbol), step, limit=limit, before=before)
         )
         return {
             "items": [
@@ -117,9 +119,9 @@ def build_market_router(
         names = symbols.split(",")
         if not 1 <= len(names) <= MAX_WATCHLIST:
             raise invalid(f"between 1 and {MAX_WATCHLIST} symbols")
-        found = [await resolve(name) for name in names]
+        found = [await resolve(market, name) for name in names]
         by_source = {s.source_symbol: f"{s.base_asset}-{s.quote_asset}" for s in found}
-        rows = await _upstream(market.tickers(found))
+        rows = await upstream(market.tickers(found))
         return {
             "items": [
                 {
@@ -136,10 +138,10 @@ def build_market_router(
         symbol: str,
         limit: Annotated[int, Query(ge=5, le=100)] = 20,
     ) -> dict[str, Any]:
-        found = await resolve(symbol)
+        found = await resolve(market, symbol)
         if limit not in (5, 10, 20, 50, 100):
             raise invalid("depth limit is 5, 10, 20, 50 or 100")
-        book, received_at = await _upstream(market.depth(found, limit=limit))
+        book, received_at = await upstream(market.depth(found, limit=limit))
         return {
             **book.model_dump(mode="json"),
             "received_at": received_at.isoformat(),
@@ -150,13 +152,13 @@ def build_market_router(
     async def trades(
         symbol: str, limit: Annotated[int, Query(ge=1, le=MAX_TRADES)] = 100
     ) -> dict[str, Any]:
-        rows = await _upstream(market.trades(await resolve(symbol), limit=limit))
+        rows = await upstream(market.trades(await resolve(market, symbol), limit=limit))
         return {"items": [t.model_dump(mode="json") for t in rows], "note": _NOTE}
 
     @router.get("/events/market/{symbol}/{interval}")
     async def market_stream(request: Request, symbol: str, interval: str) -> StreamingResponse:
         step = interval_of(interval)
-        found = await resolve(symbol)
+        found = await resolve(market, symbol)
         if metrics.streams >= max_streams:
             raise ApiError(429, "too_many_streams", "too many open event streams")
 

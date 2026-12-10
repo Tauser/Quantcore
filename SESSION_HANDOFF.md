@@ -182,3 +182,5 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - 2026-12-10: F10 autorizada ([ADR 0012](docs/adr/0012-painel-web-e-mercado-ao-vivo.md)): painel no estilo TradingView.
   10.1 (mercado ao vivo em memória) e 10.2 (gráfico, tipos, tempos, lista, grade) publicadas na `main` com aprovação. Gate 1.420 testes; `npm test` 5; conferido no navegador com dados públicos.
   Próximo: 10.3 (indicadores, desenhos, comparação, replay).
+- 2026-12-10: 10.3 publicada na `main` com aprovação: 43 indicadores, desenhos,
+  comparação e replay. Próximo: 10.4 (livro, negócios, derivativos, alertas, rastreador).

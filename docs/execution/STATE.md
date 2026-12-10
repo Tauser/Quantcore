@@ -5,7 +5,9 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - **F10 (2026-12-10)** Autorizada pelo [ADR 0012](../adr/0012-painel-web-e-mercado-ao-vivo.md).
   10.1 e 10.2 `implemented`, publicadas na `main` com aprovação. Gate no Windows: 1.420 testes, `npm test` (5)
   e build do painel; smoke real Binance Spot (só contagens) e conferência no navegador. Sem revisão
-  independente ainda; o gate F10 é na 10.6. Próximo: 10.3.
+  independente ainda; o gate F10 é na 10.6.
+- **10.3** `implemented`, publicada na `main`: indicadores (43, smoke real em 1m e 1h), desenhos, comparação e
+  replay. Próximo: 10.4.
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
 - **Baseline Git** `codex/market-microstructure` em `452a0f2` e `main` em

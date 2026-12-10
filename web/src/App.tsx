@@ -1,8 +1,10 @@
 import { type FormEvent, useEffect, useState } from "react";
 
 import { get, setToken } from "./api.ts";
-import { Chart, type ChartKind } from "./Chart.tsx";
+import { Chart, type ChartKind, type Tool } from "./Chart.tsx";
+import type { Drawing } from "./drawings.ts";
 import { decimalsOf } from "./market.ts";
+import type { Indicator } from "./overlays.ts";
 
 const INTERVALS = ["1s", "1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
 const KINDS: [ChartKind, string][] = [
@@ -13,8 +15,24 @@ const KINDS: [ChartKind, string][] = [
   ["heikin", "Heikin Ashi"],
 ];
 const WATCHLIST_MAX = 20;
+const INDICATORS_MAX = 8;
+const COMPARE_MAX = 3;
+const TOOLS: [Tool, string, string][] = [
+  ["cursor", "↖", "Cursor"],
+  ["trend", "╱", "Linha de tendência"],
+  ["hline", "―", "Linha horizontal"],
+  ["fib", "Fib", "Retração de Fibonacci"],
+  ["rect", "▭", "Retângulo"],
+  ["measure", "⇕", "Medir variação"],
+  ["erase", "⌫", "Apagar um desenho (clique nele)"],
+];
+
+type Listed = { name: string; overlay: boolean; parameters: Record<string, string> };
 
 type Cell = { symbol: string; interval: string };
+// Stable empties: a new array on every render would redraw the chart layers.
+const NONE: string[] = [];
+const EMPTY: Drawing[] = [];
 type Ticker = { symbol: string; last: string; change_percent: string };
 
 const DEFAULT_CELLS: Cell[] = [
@@ -113,6 +131,38 @@ function Watchlist(props: {
   );
 }
 
+function Chips(props: { active: Indicator[]; onChange: (active: Indicator[]) => void }) {
+  const patch = (index: number, params: Record<string, string>) =>
+    props.onChange(props.active.map((item, i) => (i === index ? { ...item, params } : item)));
+  return (
+    <>
+      {props.active.map((item, index) => (
+        <span className="chip" key={index}>
+          {item.name}
+          {Object.entries(item.params).map(([key, value]) => (
+            <input
+              key={`${key}:${value}`}
+              defaultValue={value}
+              title={key}
+              aria-label={`${item.name}: ${key}`}
+              onBlur={(e) =>
+                e.target.value !== value && patch(index, { ...item.params, [key]: e.target.value })
+              }
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+          ))}
+          <button
+            aria-label={`Remover ${item.name}`}
+            onClick={() => props.onChange(props.active.filter((_, i) => i !== index))}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+    </>
+  );
+}
+
 function Panel() {
   const [cells, setCells] = usePreference<Cell[]>("cells", DEFAULT_CELLS);
   const [count, setCount] = usePreference("grid", 1);
@@ -125,6 +175,13 @@ function Panel() {
   const [active, setActive] = useState(0);
   const [symbols, setSymbols] = useState<string[]>([]);
   const [search, setSearch] = useState("");
+  const [indicators, setIndicators] = usePreference<Indicator[]>("indicators", []);
+  const [drawings, setDrawings] = usePreference<Record<string, Drawing[]>>("drawings", {});
+  const [compare, setCompare] = useState<string[]>([]);
+  const [versus, setVersus] = useState("");
+  const [tool, setTool] = useState<Tool>("cursor");
+  const [replay, setReplay] = useState(false);
+  const [listed, setListed] = useState<Listed[]>([]);
 
   const current = Math.min(active, count - 1);
   const cell = cells[current];
@@ -138,12 +195,34 @@ function Panel() {
     get<{ items: { symbol: string }[] }>("/market/symbols?limit=5000")
       .then((body) => setSymbols(body.items.map((s) => s.symbol)))
       .catch(() => setSymbols([]));
+    get<Listed[]>("/market/indicators")
+      .then(setListed)
+      .catch(() => setListed([]));
   }, []);
+
+  const find = (typed: string) => {
+    const wanted = typed.trim().toUpperCase().replace("/", "-");
+    return symbols.find((s) => s === wanted || s.replace("-", "") === wanted);
+  };
+  const add = (name: string) => {
+    const found = listed.find((i) => i.name === name);
+    if (found && indicators.length < INDICATORS_MAX)
+      setIndicators([
+        ...indicators,
+        { name, overlay: found.overlay, params: { ...found.parameters } },
+      ]);
+  };
+  const addCompare = (event: FormEvent) => {
+    event.preventDefault();
+    const found = find(versus);
+    if (found && !compare.includes(found) && compare.length < COMPARE_MAX)
+      setCompare([...compare, found]);
+    setVersus("");
+  };
 
   const choose = (event: FormEvent) => {
     event.preventDefault();
-    const typed = search.trim().toUpperCase().replace("/", "-");
-    const found = symbols.find((s) => s === typed || s.replace("-", "") === typed);
+    const found = find(search);
     if (!found) return;
     change({ symbol: found });
     if (!watch.includes(found) && watch.length < WATCHLIST_MAX) setWatch([...watch, found]);
@@ -194,8 +273,60 @@ function Panel() {
           ))}
         </nav>
         <button onClick={() => setDark(!dark)}>{dark ? "Tema claro" : "Tema escuro"}</button>
+        <select value="" onChange={(e) => add(e.target.value)} aria-label="Adicionar indicador">
+          <option value="">+ Indicador</option>
+          {listed.map((i) => (
+            <option key={i.name} value={i.name}>
+              {i.name}
+            </option>
+          ))}
+        </select>
+        <form onSubmit={addCompare}>
+          <input
+            list="symbols"
+            value={versus}
+            onChange={(e) => setVersus(e.target.value)}
+            placeholder="Comparar com…"
+            aria-label="Comparar com"
+          />
+        </form>
+        <button aria-pressed={replay} onClick={() => setReplay(!replay)}>
+          Replay
+        </button>
+        <Chips active={indicators} onChange={setIndicators} />
+        {compare.map((s) => (
+          <span className="chip" key={s}>
+            vs {s.replace("-", "/")}
+            <button
+              aria-label={`Parar de comparar ${s}`}
+              onClick={() => setCompare(compare.filter((c) => c !== s))}
+            >
+              ×
+            </button>
+          </span>
+        ))}
       </header>
       <main>
+        <nav className="tools" aria-label="Ferramentas de desenho">
+          {TOOLS.map(([value, icon, label]) => (
+            <button
+              key={value}
+              title={label}
+              aria-label={label}
+              aria-pressed={tool === value}
+              onClick={() => setTool(value)}
+            >
+              {icon}
+            </button>
+          ))}
+          <button
+            title="Apagar todos os desenhos deste ativo"
+            aria-label="Apagar todos os desenhos deste ativo"
+            onClick={() => setDrawings({ ...drawings, [cell.symbol]: [] })}
+          >
+            🗑
+          </button>
+        </nav>
         <section className={`grid grid-${count}`}>
           {cells.slice(0, count).map((c, i) => (
             <div
@@ -203,7 +334,19 @@ function Panel() {
               className={count > 1 && i === current ? "cell active" : "cell"}
               onPointerDown={() => setActive(i)}
             >
-              <Chart symbol={c.symbol} interval={c.interval} kind={kind} dark={dark} />
+              <Chart
+                symbol={c.symbol}
+                interval={c.interval}
+                kind={kind}
+                dark={dark}
+                indicators={indicators}
+                compare={i === current ? compare : NONE}
+                tool={tool}
+                drawings={drawings[c.symbol] ?? EMPTY}
+                replay={replay && i === current}
+                onDrawings={(next) => setDrawings({ ...drawings, [c.symbol]: next })}
+                onToolDone={() => setTool("cursor")}
+              />
             </div>
           ))}
         </section>

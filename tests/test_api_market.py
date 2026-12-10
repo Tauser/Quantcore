@@ -6,6 +6,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -272,3 +273,29 @@ async def test_only_the_built_panel_files_are_served_without_a_token(tmp_path: P
         assert (await http.get("/", headers=outside)).status_code == 403
     async with client(make_market([]), web_dir=str(tmp_path / "missing")) as http:
         assert (await http.get("/", headers=anonymous)).status_code == 401
+
+
+async def test_indicators_come_from_the_research_engine_over_final_candles_only() -> None:
+    async with client(make_market([])) as http:
+        listed = (await http.get("/api/v1/market/indicators")).json()
+        by_name = {i["name"]: i for i in listed}
+        assert by_name["ema"]["overlay"] and not by_name["rsi"]["overlay"]
+        assert "anchored_vwap" not in by_name
+        path = "/api/v1/market/indicators/BTC-USDT/1m"
+        body = (await http.get(f"{path}/sma?p=period:3&limit=1000")).json()
+        # Every synthetic candle closes at 100.5, so the mean is exactly that.
+        assert len(body["items"]) == 997  # 999 final candles minus the warm-up
+        assert {Decimal(i["values"]["value"]) for i in body["items"]} == {Decimal("100.5")}
+        assert body["items"][-1]["open_at"] < NOW.replace(second=0).isoformat()
+        volatility = await http.get(f"{path}/realized_volatility")
+        assert volatility.status_code == 200 and volatility.json()["items"]
+        for query, status in (
+            ("sma?p=period:0", 422),
+            ("sma?p=period:501", 422),
+            ("sma?p=period:abc", 422),
+            ("sma?p=length:3", 422),
+            ("macd?p=fast:30", 422),
+            ("anchored_vwap", 404),
+            ("nope", 404),
+        ):
+            assert (await http.get(f"{path}/{query}")).status_code == status, query
