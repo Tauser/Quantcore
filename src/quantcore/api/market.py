@@ -125,7 +125,17 @@ def build_market_router(
         names = symbols.split(",")
         if not 1 <= len(names) <= MAX_WATCHLIST:
             raise invalid(f"between 1 and {MAX_WATCHLIST} symbols")
-        found = [await resolve(market, name) for name in names]
+        # One delisted pair must not take the quotes of all the others with it.
+        found, unknown = [], []
+        for name in names:
+            try:
+                found.append(await resolve(market, name))
+            except ApiError as exc:
+                if exc.status != 404:
+                    raise
+                unknown.append(name)
+        if not found:
+            return {"items": [], "unknown": unknown, "note": _NOTE}
         by_source = {s.source_symbol: f"{s.base_asset}-{s.quote_asset}" for s in found}
         rows = await upstream(market.tickers(found))
         return {
@@ -136,6 +146,7 @@ def build_market_router(
                 }
                 for t in rows
             ],
+            "unknown": unknown,
             "note": _NOTE,
         }
 

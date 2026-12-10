@@ -17,5 +17,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'package installation failed: run scripts\ops\rollback.ps1' }
     & $Python scripts\check.py
     if ($LASTEXITCODE -ne 0) { throw 'the gate failed: run scripts\ops\rollback.ps1' }
+    Build-Panel
     Remove-Item $failed
 } finally { Pop-Location }

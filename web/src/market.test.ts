@@ -41,6 +41,8 @@ test("wire candles become numbers at their UTC second", () => {
 test("price decimals ignore trailing zeros", () => {
   assert.equal(decimalsOf("0.01230000"), 4);
   assert.equal(decimalsOf("67000.00000000"), 2);
+  assert.equal(decimalsOf("3.1E-7"), 8);
+  assert.equal(decimalsOf("1.5E+3"), 2);
 });
 
 test("events are parsed only when complete and heartbeats are ignored", () => {

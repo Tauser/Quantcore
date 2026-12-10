@@ -45,7 +45,11 @@ OVERLAYS = frozenset(
 _UNSUPPORTED = frozenset({"anchored_vwap"})
 # Not a line over time: a direction flag, and a copy of the close meant to be shifted back.
 _HIDDEN = frozenset({"direction", "chikou_source"})
-_MAX_PERIOD = 500
+_MAX_PERIOD = 200  # cost grows with period times candles
+# Formulas that recompute a window inside the window cost the most.
+_HEAVY = frozenset({"hma", "historical_volatility", "realized_volatility"})
+_MAX_HEAVY_PERIOD = 100
+_CONCURRENT = 2  # the arithmetic holds the interpreter: more only queue behind each other
 _YEAR = timedelta(days=365)
 
 
@@ -62,8 +66,9 @@ def _parameters(name: str, raw: Sequence[str], step: timedelta) -> dict[str, Par
             value: Parameter = int(text) if isinstance(defaults[key], int) else Decimal(text)
         except ValueError, InvalidOperation:
             raise invalid("indicator parameters are numbers") from None
-        if not (value == value and 0 <= value <= _MAX_PERIOD):
-            raise invalid(f"indicator parameters are between 0 and {_MAX_PERIOD}")
+        top = _MAX_HEAVY_PERIOD if name in _HEAVY else _MAX_PERIOD
+        if (isinstance(value, Decimal) and not value.is_finite()) or not 0 <= value <= top:
+            raise invalid(f"indicator parameters are between 0 and {top}")
         chosen[key] = value
     return chosen
 
@@ -103,6 +108,7 @@ def _compute(
 
 def build_indicator_router(market: LiveMarket) -> APIRouter:
     router = APIRouter()
+    slots = asyncio.Semaphore(_CONCURRENT)
 
     @router.get("/market/indicators")
     async def catalogue() -> list[dict[str, Any]]:
@@ -161,7 +167,8 @@ def build_indicator_router(market: LiveMarket) -> APIRouter:
             return {"items": []}
         # One cutoff for the whole page: everything was received by now.
         as_of = max(max(c.available_at, c.end_time) for c in final if c.available_at)
-        points = await asyncio.to_thread(_compute, window, final, as_of)
+        async with slots:
+            points = await asyncio.to_thread(_compute, window, final, as_of)
         return {"items": points, "version": REGISTRY[name].version}
 
     return router

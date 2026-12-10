@@ -11,7 +11,9 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - **10.4** `implemented`, publicada na `main`: livro/negócios, derivativos, liquidações, rastreador e alertas; smoke
   real (só contagens).
 - **10.5** `implemented`, publicada na `main`: inteligência (regimes, contexto, rede, calendário, macro, notícias),
-  paper e laboratório. Próximo: 10.6.
+  paper e laboratório.
+- **10.6** `integrated`, publicada na `main`: revisão independente (2 bloqueantes corrigidos) e
+  [gate F10](../reviews/phase10-integrated.md). Próximo: nada autorizado além da F10.
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
 - **Baseline Git** `codex/market-microstructure` em `452a0f2` e `main` em

@@ -106,7 +106,8 @@ type Connector = Callable[[str], AbstractAsyncContextManager[Any]]
 
 
 def _open(url: str) -> AbstractAsyncContextManager[Any]:
-    return connect(url, ping_interval=None, open_timeout=15, close_timeout=3, max_size=16_384)
+    # Pings find a half-open socket: this stream may be silent for hours, so no read timeout.
+    return connect(url, ping_interval=30, ping_timeout=30, open_timeout=15, max_size=16_384)
 
 
 class FuturesView:

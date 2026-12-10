@@ -20,8 +20,10 @@ type Line = { series: ISeriesApi<SeriesType>; data: { time: UTCTimestamp; value:
 
 export const COLORS = ["#f7a600", "#2962ff", "#ab47bc", "#26a69a", "#ec407a", "#8d6e63"];
 
-const visible = (data: Line["data"], until: number | null) =>
-  until === null ? data : data.filter((p) => p.time <= until);
+// The chart counts bars over every series, and the drawings count over the candles: an
+// overlay must never reach back before the first candle, or the drawings would jump.
+const visible = (data: Line["data"], since: number, until: number | null) =>
+  data.filter((p) => p.time >= since && (until === null || p.time <= until));
 
 const query = (params: Record<string, string>) =>
   Object.entries(params)
@@ -38,13 +40,14 @@ export function useIndicators(
   interval: string,
   indicators: Indicator[],
   closedAt: number,
+  since: number,
   until: number | null,
   onError: (message: string) => void,
 ): void {
   const lines = useRef(new Map<string, Line>());
   const busy = useRef(false);
-  const cut = useRef(until);
-  cut.current = until;
+  const cut = useRef({ since, until });
+  cut.current = { since, until };
   const load = useRef<() => void>(() => {});
   const key = JSON.stringify(indicators);
 
@@ -95,7 +98,7 @@ export function useIndicators(
                 time: (Date.parse(p.open_at) / 1000) as UTCTimestamp,
                 value: Number(p.values[component]),
               }));
-            line.series.setData(visible(line.data, cut.current));
+            line.series.setData(visible(line.data, cut.current.since, cut.current.until));
           });
           onError("");
         } catch (error) {
@@ -115,8 +118,9 @@ export function useIndicators(
   useEffect(() => load.current(), [closedAt]);
   useEffect(() => {
     if (context && !context.dead)
-      for (const line of lines.current.values()) line.series.setData(visible(line.data, until));
-  }, [context, until]);
+      for (const line of lines.current.values())
+        line.series.setData(visible(line.data, since, until));
+  }, [context, since, until]);
 }
 
 /** Other assets as lines; the price scale shows percentage while there is any. */
@@ -124,11 +128,12 @@ export function useCompare(
   context: Context | null,
   interval: string,
   compare: string[],
+  since: number,
   until: number | null,
 ): void {
   const lines = useRef(new Map<string, Line>());
-  const cut = useRef(until);
-  cut.current = until;
+  const cut = useRef({ since, until });
+  cut.current = { since, until };
   const key = compare.join(",");
 
   useEffect(() => {
@@ -146,26 +151,33 @@ export function useCompare(
       mine.set(symbol, { series, data: [] });
     }
     context.chart.priceScale("right").applyOptions({ mode: compare.length ? 2 : 0 });
-    const read = async (limit: number) => {
+    const fetchBars = async (symbol: string, limit: number) => {
+      const body = await get<{ items: WireCandle[] }>(
+        `/market/candles/${symbol}/${interval}?limit=${limit}`,
+        abort.signal,
+      );
+      return body.items.map(toBar);
+    };
+    const read = async () => {
       for (const [symbol, line] of mine) {
         try {
-          const body = await get<{ items: WireCandle[] }>(
-            `/market/candles/${symbol}/${interval}?limit=${limit}`,
-            abort.signal,
-          );
+          const last = line.data[line.data.length - 1]?.time;
+          let bars = await fetchBars(symbol, last === undefined ? 500 : 3);
+          // A hole since the last reading (failure, suspended computer): read it all again.
+          if (last !== undefined && bars.length && bars[0].time > last)
+            bars = await fetchBars(symbol, 500);
           if (context.dead || abort.signal.aborted) return;
           const points = new Map(line.data.map((p) => [p.time, p.value]));
-          for (const bar of body.items.map(toBar))
-            points.set(bar.time as UTCTimestamp, bar.close);
+          for (const bar of bars) points.set(bar.time as UTCTimestamp, bar.close);
           line.data = [...points].sort((a, b) => a[0] - b[0]).map(([time, value]) => ({ time, value }));
-          line.series.setData(visible(line.data, cut.current));
+          line.series.setData(visible(line.data, cut.current.since, cut.current.until));
         } catch {
           // The next poll tries again.
         }
       }
     };
-    void read(500);
-    const timer = setInterval(() => void read(3), 5000);
+    void read();
+    const timer = setInterval(() => void read(), 5000);
     return () => {
       clearInterval(timer);
       abort.abort();
@@ -176,6 +188,7 @@ export function useCompare(
 
   useEffect(() => {
     if (context && !context.dead)
-      for (const line of lines.current.values()) line.series.setData(visible(line.data, until));
-  }, [context, until]);
+      for (const line of lines.current.values())
+        line.series.setData(visible(line.data, since, until));
+  }, [context, since, until]);
 }

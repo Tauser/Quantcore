@@ -66,6 +66,7 @@ function addPriceSeries(chart: IChartApi, kind: ChartKind): ISeriesApi<SeriesTyp
 
 type Handle = {
   show: (count: number | null) => void;
+  receive: (event: string, data: unknown) => void;
   abandon: () => void;
   layer: DrawingLayer;
   count: () => number;
@@ -81,6 +82,8 @@ export function Chart(props: {
   tool: Tool;
   drawings: Drawing[];
   replay: boolean;
+  /** Only the selected chart holds a live stream; the others poll (browser limit of 6). */
+  streaming: boolean;
   onDrawings: (drawings: Drawing[]) => void;
   onToolDone: () => void;
 }) {
@@ -90,6 +93,7 @@ export function Chart(props: {
   const handle = useRef<Handle | null>(null);
   const [context, setContext] = useState<Context | null>(null);
   const [closedAt, setClosedAt] = useState(0);
+  const [since, setSince] = useState(0);
   const [cursor, setCursor] = useState<number | null>(null);
   const [until, setUntil] = useState<number | null>(null);
   const [total, setTotal] = useState(0);
@@ -153,6 +157,7 @@ export function Chart(props: {
       volume.setData((limit === null ? bars : bars.slice(0, limit)).map(volumeData));
       setLatest(shown[shown.length - 1] ?? null);
       setTotal(bars.length);
+      setSince(bars[0]?.time ?? 0);
     };
 
     const layer = new DrawingLayer(() => bars.map((b) => b.time), "#2962ff");
@@ -160,6 +165,7 @@ export function Chart(props: {
     layer.set(latestProps.current.drawings, null);
     handle.current = {
       layer,
+      receive: () => {},
       abandon: () => {
         start = null;
         layer.set(latestProps.current.drawings, null);
@@ -246,7 +252,9 @@ export function Chart(props: {
         abort.signal,
       );
       if (!before && body.items.length) {
-        const precision = decimalsOf(body.items[body.items.length - 1].close);
+        const precision = Math.max(
+          ...body.items.flatMap((c) => [c.high, c.low, c.close].map(decimalsOf)),
+        );
         setPlaces(precision);
         price.applyOptions({
           priceFormat: { type: "price", precision, minMove: 10 ** -precision },
@@ -285,8 +293,13 @@ export function Chart(props: {
     };
 
     let lost = false;
-    void refresh().then(() =>
-      follow(`/events/market/${symbol}/${interval}`, abort.signal, (event, data) => {
+    void refresh();
+    const receive = (event: string, data: unknown) => {
+        // An empty chart (the first read failed) asks again instead of looking alive.
+        if (!bars.length) {
+          if (!busy) void refresh();
+          return;
+        }
         if (event === "status") {
           const connected = (data as { connected: boolean }).connected;
           if (!connected) {
@@ -317,8 +330,8 @@ export function Chart(props: {
         price.update(priceData(kind, next));
         volume.update(volumeData(bar));
         setLatest(next);
-      }),
-    );
+    };
+    handle.current.receive = receive;
 
     chart.subscribeCrosshairMove((param) => {
       const at = param.time as number | undefined;
@@ -334,6 +347,9 @@ export function Chart(props: {
       handle.current = null;
       setContext(null);
       setUntil(null);
+      setSince(0);
+      setTotal(0);
+      setCursor(null);
       window.removeEventListener("keydown", cancel);
       element.removeEventListener("pointerdown", down, true);
       element.removeEventListener("pointerup", up, true);
@@ -350,14 +366,50 @@ export function Chart(props: {
     // Back on the cursor, a finished measurement stays until another tool is picked.
     if (props.tool !== "cursor") handle.current?.abandon();
   }, [props.tool]);
-  useIndicators(context, symbol, interval, props.indicators, closedAt, until, setWarning);
-  useCompare(context, interval, props.compare, until);
+  useIndicators(
+    context,
+    symbol,
+    interval,
+    props.indicators,
+    closedAt,
+    since,
+    until,
+    setWarning,
+  );
+  useCompare(context, interval, props.compare, since, until);
+
+  // Live source of this chart: the event stream when selected, a light poll otherwise.
+  useEffect(() => {
+    if (!context) return;
+    const abort = new AbortController();
+    const receive = (event: string, data: unknown) => handle.current?.receive(event, data);
+    if (props.streaming) {
+      void follow(`/events/market/${symbol}/${interval}`, abort.signal, receive);
+      return () => abort.abort();
+    }
+    const timer = setInterval(() => {
+      get<{ items: WireCandle[] }>(`/market/candles/${symbol}/${interval}?limit=2`, abort.signal)
+        .then((body) => {
+          receive("status", { connected: true });
+          for (const candle of body.items) receive("candle", candle);
+        })
+        .catch(() => !abort.signal.aborted && receive("status", { connected: false }));
+    }, 3000);
+    return () => {
+      clearInterval(timer);
+      abort.abort();
+    };
+  }, [context, props.streaming]);
 
   useEffect(() => {
-    const count = handle.current?.count() ?? 0;
-    setPlaying(false);
-    setCursor(replay && count ? Math.max(1, count - 200) : null);
-  }, [replay, context]);
+    if (!replay) {
+      setPlaying(false);
+      setCursor(null);
+    } else if (total)
+      // Also after a change of asset or interval: it starts over once the candles arrive.
+      setCursor((at) => at ?? Math.max(1, total - 200));
+    else setPlaying(false);
+  }, [replay, context, total]);
   useEffect(() => {
     if (state === "carregando") return;
     handle.current?.show(cursor);
@@ -419,6 +471,8 @@ export function Chart(props: {
       <div
         className={props.tool === "cursor" ? "canvas" : "canvas drawing"}
         ref={host}
+        tabIndex={0}
+        aria-label={`Gráfico de preços de ${symbol}; os valores da vela aparecem na legenda acima`}
       />
     </div>
   );

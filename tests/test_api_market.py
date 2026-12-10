@@ -329,7 +329,8 @@ async def test_indicators_come_from_the_research_engine_over_final_candles_only(
         assert volatility.status_code == 200 and volatility.json()["items"]
         for query, status in (
             ("sma?p=period:0", 422),
-            ("sma?p=period:501", 422),
+            ("sma?p=period:201", 422),
+            ("bollinger_bands?p=multiplier:sNaN", 422),
             ("sma?p=period:abc", 422),
             ("sma?p=length:3", 422),
             ("macd?p=fast:30", 422),
@@ -402,3 +403,11 @@ async def test_regimes_use_the_research_classifiers_and_the_calendar_is_versione
     assert [t["timeframe"] for t in body["timeframes"]] == ["15m", "1h", "4h", "1d"]
     assert "not a forecast" in body["note"]
     assert {e["exchange"] for e in calendar["exchanges"]} and calendar["crypto_sessions"]
+
+
+async def test_an_unknown_pair_does_not_take_the_other_quotes_with_it() -> None:
+    async with client(make_market([])) as http:
+        body = (await http.get("/api/v1/market/tickers?symbols=BTC-USDT,GONE-USDT")).json()
+        empty = (await http.get("/api/v1/market/tickers?symbols=GONE-USDT")).json()
+    assert [i["symbol"] for i in body["items"]] == ["BTC-USDT"]
+    assert body["unknown"] == ["GONE-USDT"] and empty["items"] == []

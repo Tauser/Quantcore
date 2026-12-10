@@ -64,7 +64,9 @@ export function FlowPanel({ symbol }: { symbol: string }) {
   const asks = book?.asks.slice(0, 10) ?? [];
   const bids = book?.bids.slice(0, 10) ?? [];
   const deepest = Math.max(1e-12, ...[...asks, ...bids].map(([, q]) => Number(q)));
-  const spread = book ? Number(book.asks[0]?.[0]) - Number(book.bids[0]?.[0]) : 0;
+  const top = book?.bids[0]?.[0];
+  const offer = book?.asks[0]?.[0];
+  const spread = top && offer ? (Number(offer) - Number(top)).toFixed(decimalsOf(top)) : null;
   return (
     <div>
       <h2>
@@ -75,7 +77,7 @@ export function FlowPanel({ symbol }: { symbol: string }) {
           <Levels rows={[...asks].reverse()} side="down" deepest={deepest} />
           <tr>
             <td colSpan={2} className="spread">
-              {book ? `spread ${spread.toFixed(decimalsOf(book.bids[0][0]))}` : "aguardando…"}
+              {spread !== null ? `spread ${spread}` : "aguardando…"}
             </td>
           </tr>
           <Levels rows={bids} side="up" deepest={deepest} />
@@ -127,6 +129,7 @@ export function DerivativesPanel({ symbol }: { symbol: string }) {
   const [data, setData] = useState<Derivatives | null>(null);
   const [problem, setProblem] = useState("");
   const [forced, setForced] = useState<Forced[]>([]);
+  const [listening, setListening] = useState(false);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -140,7 +143,7 @@ export function DerivativesPanel({ symbol }: { symbol: string }) {
           if (abort.signal.aborted) return;
           setProblem(
             error.message === "not_found"
-              ? "Este par não tem contrato perpétuo."
+              ? "Não há contrato perpétuo com este nome (alguns usam o prefixo 1000)."
               : `Indisponível (${error.message}).`,
           );
         });
@@ -148,12 +151,14 @@ export function DerivativesPanel({ symbol }: { symbol: string }) {
     const timer = setInterval(read, 15000);
     void follow(`/events/liquidations/${symbol}`, abort.signal, (event, body) => {
       if (event === "liquidation") setForced((shown) => [body as Forced, ...shown].slice(0, 30));
+      else if (event === "status") setListening((body as { connected: boolean }).connected);
     });
     return () => {
       clearInterval(timer);
       abort.abort();
       setData(null);
       setForced([]);
+      setListening(false);
       setProblem("");
     };
   }, [symbol]);
@@ -198,7 +203,8 @@ export function DerivativesPanel({ symbol }: { symbol: string }) {
         </>
       )}
       <h3>Liquidações desde que a aba foi aberta</h3>
-      {forced.length === 0 && <p>Nenhuma publicada ainda.</p>}
+      {!listening && <p className="warn">Sem conexão com o fluxo de liquidações.</p>}
+      {listening && forced.length === 0 && <p>Nenhuma publicada ainda.</p>}
       <table>
         <tbody>
           {forced.map((f, i) => (
@@ -293,7 +299,11 @@ export function ScreenerPanel(props: { onSelect: (symbol: string) => void }) {
 const ALERTS_MAX = 20;
 
 /** Watches the alert prices while the panel is open; each alert fires once. */
-export function useAlerts(alerts: PriceAlert[], onChange: (alerts: PriceAlert[]) => void): void {
+export function useAlerts(
+  alerts: PriceAlert[],
+  onChange: (alerts: PriceAlert[]) => void,
+): string {
+  const [problem, setProblem] = useState("");
   const latest = useRef({ alerts, onChange });
   latest.current = { alerts, onChange };
   const wanted = [...new Set(alerts.filter((a) => !a.firedAt).map((a) => a.symbol))].join(",");
@@ -308,6 +318,8 @@ export function useAlerts(alerts: PriceAlert[], onChange: (alerts: PriceAlert[])
       )
         .then((body) => {
           const prices = new Map(body.items.map((t) => [t.symbol, Number(t.last)]));
+          const missing = wanted.split(",").filter((symbol) => !prices.has(symbol));
+          setProblem(missing.length ? `Sem cotação para ${missing.map(pair).join(", ")}.` : "");
           let fired = false;
           const next = latest.current.alerts.map((alert) => {
             const price = prices.get(alert.symbol);
@@ -319,18 +331,24 @@ export function useAlerts(alerts: PriceAlert[], onChange: (alerts: PriceAlert[])
           });
           if (fired) latest.current.onChange(next);
         })
-        .catch(() => {});
+        .catch(
+          () =>
+            !abort.signal.aborted && setProblem("Alertas sem cotação agora: não estão sendo verificados."),
+        );
     }, 3000);
     return () => {
       clearInterval(timer);
       abort.abort();
+      setProblem("");
     };
   }, [wanted]);
+  return problem;
 }
 
 export function AlertsPanel(props: {
   symbol: string;
   alerts: PriceAlert[];
+  problem: string;
   onChange: (alerts: PriceAlert[]) => void;
 }) {
   const [price, setPrice] = useState("");
@@ -366,6 +384,7 @@ export function AlertsPanel(props: {
         />
         <button type="submit">Criar</button>
       </form>
+      {props.problem && <p className="warn">{props.problem}</p>}
       <ul className="alerts">
         {props.alerts.map((a, i) => (
           <li key={i}>

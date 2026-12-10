@@ -87,7 +87,11 @@ function Login(props: { message: string; onEnter: (value: string) => void }) {
       </p>
       <input name="token" type="password" aria-label="Token da API" autoComplete="off" required />
       <button type="submit">Entrar</button>
-      {props.message && <p className="down">{props.message}</p>}
+      {props.message && (
+        <p className="down" role="alert">
+          {props.message}
+        </p>
+      )}
     </form>
   );
 }
@@ -130,7 +134,11 @@ function Watchlist(props: {
           const percent = t ? Number(t.change_percent) : 0;
           return (
             <li key={symbol} className={symbol === props.active ? "selected" : ""}>
-              <button className="row" onClick={() => props.onSelect(symbol)}>
+              <button
+                className="row"
+                aria-current={symbol === props.active}
+                onClick={() => props.onSelect(symbol)}
+              >
                 <span>{symbol.replace("-", "/")}</span>
                 <span>{t ? Number(t.last).toFixed(decimalsOf(t.last)) : "—"}</span>
                 <span className={percent >= 0 ? "up" : "down"}>
@@ -201,7 +209,7 @@ function Panel() {
   const [listed, setListed] = useState<Listed[]>([]);
   const [tab, setTab] = usePreference<Tab>("tab", "watch");
   const [alerts, setAlerts] = usePreference<PriceAlert[]>("alerts", []);
-  useAlerts(alerts, setAlerts);
+  const alertProblem = useAlerts(alerts, setAlerts);
   const [view, setView] = usePreference<View>("view", "chart");
 
   const current = Math.min(active, count - 1);
@@ -258,7 +266,7 @@ function Panel() {
   return (
     <div className="app">
       <header>
-        <strong>QuantCore</strong>
+        <h1 className="brand">QuantCore</h1>
         <nav aria-label="Telas">
           {VIEWS.map(([value, label]) => (
             <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>
@@ -302,7 +310,12 @@ function Panel() {
         </select>
         <nav aria-label="Grade de gráficos">
           {[1, 2, 4].map((n) => (
-            <button key={n} aria-pressed={count === n} onClick={() => setCount(n)}>
+            <button
+              key={n}
+              aria-pressed={count === n}
+              aria-label={n === 1 ? "Um gráfico" : `${n} gráficos`}
+              onClick={() => setCount(n)}
+            >
               {n === 1 ? "▢" : n === 2 ? "▥" : "▦"}
             </button>
           ))}
@@ -371,7 +384,10 @@ function Panel() {
             <div
               key={i}
               className={count > 1 && i === current ? "cell active" : "cell"}
+              role="group"
+              aria-label={`Gráfico ${i + 1}: ${c.symbol} ${c.interval}`}
               onPointerDown={() => setActive(i)}
+              onFocus={() => setActive(i)}
             >
               <Chart
                 symbol={c.symbol}
@@ -383,6 +399,7 @@ function Panel() {
                 tool={tool}
                 drawings={drawings[c.symbol] ?? EMPTY}
                 replay={replay && i === current}
+                streaming={i === current}
                 onDrawings={(next) => setDrawings({ ...drawings, [c.symbol]: next })}
                 onToolDone={() => setTool("cursor")}
               />
@@ -410,11 +427,19 @@ function Panel() {
           {tab === "derivatives" && <DerivativesPanel symbol={cell.symbol} />}
           {tab === "screener" && <ScreenerPanel onSelect={show} />}
           {tab === "alerts" && (
-            <AlertsPanel symbol={cell.symbol} alerts={alerts} onChange={setAlerts} />
+            <AlertsPanel
+              symbol={cell.symbol}
+              alerts={alerts}
+              problem={alertProblem}
+              onChange={setAlerts}
+            />
           )}
         </aside>
       </main>
       )}
+      <div className="sr-only" aria-live="assertive">
+        {fired > 0 && `${fired} alerta(s) de preço disparado(s)`}
+      </div>
       <footer>
         Dados públicos da Binance (Spot e USD-M), só em memória. Somente leitura: nenhuma ordem é enviada.
         Nenhuma estratégia está aprovada.

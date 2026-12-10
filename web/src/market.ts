@@ -54,8 +54,10 @@ export function heikinAshi(bars: readonly Bar[]): Bar[] {
 
 /** Decimal places that matter in a price sent as text ("0.01230000" has 4). */
 export function decimalsOf(price: string): number {
-  const fraction = price.split(".")[1]?.replace(/0+$/, "") ?? "";
-  return Math.min(Math.max(fraction.length, 2), 8);
+  // Very small prices arrive in exponent form ("3.1E-7" is eight places).
+  const [mantissa, exponent = "0"] = price.toLowerCase().split("e");
+  const fraction = mantissa.split(".")[1]?.replace(/0+$/, "") ?? "";
+  return Math.min(Math.max(fraction.length - Number(exponent), 2), 8);
 }
 
 /** Splits a server-sent event buffer into complete events and the unfinished rest. */

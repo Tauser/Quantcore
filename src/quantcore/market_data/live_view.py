@@ -49,6 +49,9 @@ DEPTH_LIMITS = (5, 10, 20, 50, 100)
 MAX_TRADES = 500
 SYMBOLS_TTL = 3600.0
 SCREENER_TTL = 60.0  # the all-symbols ticker costs 80 weight
+# Interactive reads would stall behind the collectors' conservative budget; this is still
+# well under the venue's 6000 per minute, and a 429 cools every client of the process down.
+VIEW_WEIGHT_PER_MINUTE = 2400
 TICKER_TTL = 2.0
 
 
@@ -175,7 +178,10 @@ class LiveMarket:
         receive_timeout: float = 60.0,
         futures_connector: FuturesConnector | None = None,
     ) -> None:
-        self._client = _ViewClient(settings, logger, transport=transport)
+        view = settings.model_copy(
+            update={"weight_per_minute": max(settings.weight_per_minute, VIEW_WEIGHT_PER_MINUTE)}
+        )
+        self._client = _ViewClient(view, logger, transport=transport)
         self._connect = connector
         self._now = now
         self._delay = reconnect_delay

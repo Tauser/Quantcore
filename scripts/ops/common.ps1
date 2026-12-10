@@ -29,3 +29,19 @@ function Get-ApiProcess {
     if ($process -and $process.CommandLine -match 'quantcore\.api') { return $process }
     return $null
 }
+
+# The web panel is optional: a failure here leaves the API working and says so.
+function Build-Panel {
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        Write-Warning 'Node.js not found: the API works, but the web panel was not built.'
+        return
+    }
+    Push-Location (Join-Path $Root 'web')
+    try {
+        & npm ci --no-audit --no-fund --silent
+        if ($LASTEXITCODE -eq 0) { & npm run build --silent }
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'The web panel was not built (see the npm output).' }
+    } finally {
+        Pop-Location
+    }
+}

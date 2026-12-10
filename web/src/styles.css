@@ -4,6 +4,9 @@
   --line: #2a2e39;
   --text: #d1d4dc;
   --accent: #2962ff;
+  --up: #26a69a;
+  --down: #ff5c68;
+  --warn: #ffb74d;
   color-scheme: dark;
   font: 13px system-ui, sans-serif;
 }
@@ -12,6 +15,9 @@
   --panel: #f0f3fa;
   --line: #e0e3eb;
   --text: #131722;
+  --up: #05705f;
+  --down: #c2182b;
+  --warn: #8a4b00;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -27,13 +33,15 @@ button, input, select {
 button { cursor: pointer; }
 button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.up { color: #089981; }
-.down { color: #f23645; }
-.warn { color: #ff9800; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.warn { color: var(--warn); }
+.brand { font-size: inherit; margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .login { max-width: 380px; margin: 12vh auto; display: grid; gap: 12px; padding: 16px; }
 
-.app { height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; }
+.app { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 header {
   display: flex;
   flex-wrap: wrap;

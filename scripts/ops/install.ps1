@@ -8,19 +8,6 @@ if (-not (Test-Path $Python)) {
 if ($LASTEXITCODE -ne 0) { throw 'dependency installation failed' }
 & $Python -m pip install --quiet --no-deps -e $Root
 if ($LASTEXITCODE -ne 0) { throw 'package installation failed' }
-if (Get-Command npm -ErrorAction SilentlyContinue) {
-    Push-Location (Join-Path $Root 'web')
-    try {
-        & npm ci --no-audit --no-fund --silent
-        if ($LASTEXITCODE -ne 0) { throw 'panel dependency installation failed' }
-        & npm run build --silent
-        if ($LASTEXITCODE -ne 0) { throw 'panel build failed' }
-    } finally {
-        Pop-Location
-    }
-} else {
-    Write-Warning 'Node.js not found: the API works, but the web panel was not built.'
-}
 New-Item -ItemType Directory -Force -Path $State | Out-Null
 $hasToken = (Test-Path $EnvFile) -and (Select-String -Path $EnvFile -Pattern '^QUANTCORE_API_TOKEN=' -Quiet)
 if (-not $hasToken) {
@@ -39,4 +26,5 @@ if (-not $hasToken) {
 # Only the current user may read the file that holds the secrets.
 & icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'could not restrict the permissions of .env' }
+Build-Panel
 Write-Output 'Installed.'
