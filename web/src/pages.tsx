@@ -415,6 +415,15 @@ function AccountCard({ name }: { name: string }) {
           <dd>{data.ledger_entries}</dd>
         </dl>
       )}
+      <h3>Diário</h3>
+      {events.error && (
+        <p className="warn">
+          Não foi possível ler o diário ({events.error}).
+          {events.data ? " Abaixo está a última leitura que funcionou." : ""}
+        </p>
+      )}
+      {!events.error && !events.data && <p>Lendo o diário…</p>}
+      {!events.error && events.data?.events.length === 0 && <p>Esta conta ainda não tem eventos.</p>}
       <ul>
         {[...(events.data?.events ?? [])].reverse().map((e) => (
           <li key={e.seq}>

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { distanceToSegment, logicalOf, timeOf } from "./drawings.ts";
-import { crossed, decimalsOf, heikinAshi, mergeBars, parseEvents, toBar } from "./market.ts";
+import { crossed, decimalsOf, heikinAshi, mergeBars, parseEvents, reloadSeries, toBar } from "./market.ts";
 
 const bar = (time: number, close: number) => ({
   time,
@@ -65,4 +65,22 @@ test("a price alert fires on reaching its level from its own side", () => {
   assert.equal(crossed({ symbol: "A-B", above: true, price: 10 }, 10), true);
   assert.equal(crossed({ symbol: "A-B", above: true, price: 10 }, 9.9), false);
   assert.equal(crossed({ symbol: "A-B", above: false, price: 10 }, 9.9), true);
+});
+
+test("a gap never moves the replay in time", () => {
+  const shown = [bar(0, 10), bar(60, 20), bar(120, 30)];
+  const far = [bar(600, 110), bar(660, 120)];
+  const held = reloadSeries(shown, far, true);
+  assert.deepEqual(held.bars, shown);
+  assert.equal(held.stale, true);
+  assert.deepEqual(reloadSeries(shown, far, false).bars, far);
+  const overlap = reloadSeries(shown.slice(1), [bar(0, 99), bar(120, 31), bar(180, 40)], true);
+  assert.deepEqual(
+    overlap.bars.map((b) => [b.time, b.close]),
+    [
+      [60, 20],
+      [120, 31],
+      [180, 40],
+    ],
+  );
 });

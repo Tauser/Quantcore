@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { follow, get } from "./api.ts";
 import { type Drawing, DrawingLayer, type Point, type Shape, timeOf } from "./drawings.ts";
-import { type Bar, decimalsOf, heikinAshi, mergeBars, toBar, type WireCandle } from "./market.ts";
+import { type Bar, decimalsOf, heikinAshi, mergeBars, reloadSeries, toBar, type WireCandle } from "./market.ts";
 import { type Context, type Indicator, useCompare, useIndicators } from "./overlays.ts";
 
 export type ChartKind = "candles" | "bars" | "line" | "area" | "heikin";
@@ -144,6 +144,7 @@ export function Chart(props: {
     let shown: Bar[] = [];
     let busy = true;
     let exhausted = false;
+    let stale = false; // a gap that replay is holding back
 
     // During replay only the first `limit` candles exist for the screen.
     let limit: number | null = null;
@@ -175,6 +176,7 @@ export function Chart(props: {
         limit = count;
         redraw();
         setUntil(count === null ? null : (bars[count - 1]?.time ?? null));
+        if (count === null && stale) void refresh();
       },
     };
     const live: Context = { chart, dead: false };
@@ -267,8 +269,7 @@ export function Chart(props: {
       busy = true;
       try {
         const page = await load();
-        const contiguous = bars.length && page.length && page[0].time <= bars[bars.length - 1].time;
-        bars = contiguous ? mergeBars(bars, page) : page;
+        ({ bars, stale } = reloadSeries(bars, page, limit !== null));
         redraw();
         setState("ao vivo");
       } catch (error) {
@@ -312,6 +313,7 @@ export function Chart(props: {
           return;
         }
         if (event !== "candle" || busy || !bars.length) return;
+        if (limit !== null && stale) return;
         const bar = toBar(data as WireCandle);
         const last = bars[bars.length - 1];
         if (bar.time < last.time) return;

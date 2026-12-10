@@ -34,6 +34,30 @@ export function mergeBars(current: readonly Bar[], incoming: readonly Bar[]): Ba
   return [...byTime.values()].sort((a, b) => a.time - b.time);
 }
 
+/**
+ * The series after reading the latest page again. A page that does not reach the series on
+ * screen replaces it, except during replay: there the series stays as it is (the cursor is a
+ * position in it) and `stale` asks for the replacement when the replay ends.
+ */
+export function reloadSeries(
+  current: readonly Bar[],
+  page: readonly Bar[],
+  replaying: boolean,
+): { bars: Bar[]; stale: boolean } {
+  if (!current.length) return { bars: [...page], stale: false };
+  const reaches = page.length > 0 && page[0].time <= current[current.length - 1].time;
+  if (!replaying) return { bars: reaches ? mergeBars(current, page) : [...page], stale: false };
+  if (!reaches) return { bars: [...current], stale: page.length > 0 };
+  // Nothing may be inserted before the first bar: it would shift the cursor.
+  return {
+    bars: mergeBars(
+      current,
+      page.filter((b) => b.time >= current[0].time),
+    ),
+    stale: false,
+  };
+}
+
 export function heikinAshi(bars: readonly Bar[]): Bar[] {
   const out: Bar[] = [];
   for (const bar of bars) {

@@ -26,5 +26,5 @@ if (-not $hasToken) {
 # Only the current user may read the file that holds the secrets.
 & icacls $EnvFile /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'could not restrict the permissions of .env' }
-Build-Panel
-Write-Output 'Installed.'
+if (Build-Panel) { Write-Output 'Installed.' }
+else { Write-Output 'Installed without the web panel (the API works; see the warning above).' }

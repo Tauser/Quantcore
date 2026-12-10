@@ -14,7 +14,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'dependency installation failed' }
     & $Python -m pip install --quiet --no-deps -e .
     if ($LASTEXITCODE -ne 0) { throw 'package installation failed' }
-    if (Test-Path (Join-Path $Root 'web\package.json')) { Build-Panel }
+    if ((Test-Path (Join-Path $Root 'web\package.json')) -and -not (Build-Panel) -and (Test-PanelExpected)) {
+        throw 'code and packages are back, but the panel was not rebuilt: fix npm and run it again'
+    }
     Remove-Item (Join-Path $State 'update-failed') -ErrorAction SilentlyContinue
     Write-Output "Now at $commit. Return with: git checkout main"
 } finally { Pop-Location }

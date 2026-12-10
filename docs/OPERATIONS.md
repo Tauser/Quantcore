@@ -22,6 +22,9 @@ Requer Node.js 22 ou mais novo só para compilar. `install.ps1` compila `web/dis
 cd web; npm ci; npm test; npm run build
 ```
 
+Se a compilação falhar, `install.ps1` avisa e instala só a API; `update.ps1` e `rollback.ps1` terminam
+com erro e mantêm o marcador de atualização falha.
+
 Para desenvolver, `npm run dev` abre em `127.0.0.1:5173` e repassa `/api` para a API na porta 8000.
 
 ## Backup
