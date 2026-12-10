@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from quantcore.storage import apply_durability
+
 GENESIS = "0" * 64
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -90,8 +92,7 @@ class PaperStore:
         self._fault = fault or (lambda _point: None)
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, isolation_level=None, timeout=30)
-        self._db.execute("PRAGMA journal_mode=WAL")
-        self._db.execute("PRAGMA synchronous=FULL")
+        apply_durability(self._db)
         self._db.executescript(SCHEMA)
 
     def close(self) -> None:

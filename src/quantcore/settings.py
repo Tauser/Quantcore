@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from os import environ
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 
 
 class BinanceSettings(BaseModel):
@@ -23,11 +23,28 @@ class BinanceSettings(BaseModel):
         return self
 
 
+class ApiSettings(BaseModel):
+    """Loopback API: the token comes from the environment and is never printed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
+
+    token: SecretStr | None = None
+    data_dir: str = "data"
+    candles_db: str | None = None
+    paper_dir: str | None = None
+    registry: str | None = None
+    log_dir: str | None = None
+    rate_per_second: Annotated[float, Field(gt=0, le=1000)] = 20.0
+    burst: Annotated[int, Field(ge=1, le=10_000)] = 60
+    max_streams: Annotated[int, Field(ge=1, le=64)] = 8
+
+
 class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     binance: BinanceSettings = Field(default_factory=BinanceSettings)
+    api: ApiSettings = Field(default_factory=ApiSettings)
 
     @classmethod
     def from_env(cls, environment: Mapping[str, str] | None = None) -> Self:
@@ -38,4 +55,9 @@ class Settings(BaseModel):
             for name in BinanceSettings.model_fields
             if (variable := f"QUANTCORE_BINANCE_{name.upper()}") in values
         }
-        return cls.model_validate({"log_level": log_level, "binance": binance})
+        api = {
+            name: values[variable]
+            for name in ApiSettings.model_fields
+            if (variable := f"QUANTCORE_API_{name.upper()}") in values
+        }
+        return cls.model_validate({"log_level": log_level, "binance": binance, "api": api})

@@ -23,21 +23,15 @@ artefatos. Atualizações exigem nova validação.
 
 ## Executar localmente
 
-```powershell
-$env:QUANTCORE_LOG_LEVEL = 'INFO'
-.\.venv\Scripts\python.exe -m uvicorn quantcore.api:create_app --factory --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-Em outro terminal:
+A API é somente leitura, só aceita loopback e exige token. Detalhes em
+[API](docs/API.md), [operação](docs/OPERATIONS.md) e [segurança](docs/SECURITY.md).
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/health
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/openapi.json
+.\scripts\ops\install.ps1
+.\scripts\ops\start.ps1
+.\scripts\ops\health.ps1
+.\scripts\ops\stop.ps1
 ```
-
-Health verifica apenas resposta da aplicação. Swagger/ReDoc desabilitados.
-`.env.example` é referência: a aplicação lê o ambiente do processo, não carrega .env.
-Não há autenticação nesta fundação; manter o serviço em loopback.
 
 ## Coletar Binance Spot
 

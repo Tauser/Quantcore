@@ -21,6 +21,7 @@ from quantcore.domain.ohlcv import (
     TimedCandle,
     UTCTimestamp,
 )
+from quantcore.storage import journal_settings
 
 _SCHEMA_VERSION = 3
 _OBSERVATION: TypeAdapter[CandleObservation] = TypeAdapter(
@@ -220,16 +221,7 @@ class SQLiteCandleStore:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._path = path.resolve()
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        version_info = sqlite3.sqlite_version_info
-        wal_safe = (
-            version_info >= (3, 51, 3)
-            or version_info[:2] == (3, 50)
-            and version_info[2] >= 7
-            or version_info[:2] == (3, 44)
-            and version_info[2] >= 6
-        )
-        journal_mode = "wal" if wal_safe else "delete"
-        self._synchronous = "FULL" if wal_safe else "EXTRA"
+        journal_mode, self._synchronous = journal_settings()
         with closing(self._connect()) as db:
             if db.execute(f"PRAGMA journal_mode = {journal_mode}").fetchone()[0] != journal_mode:
                 raise CandleStoreError("required SQLite journal mode is unavailable")

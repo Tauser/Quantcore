@@ -3,6 +3,8 @@
 import json
 import logging
 from datetime import UTC, datetime
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 
 class _JsonFormatter(logging.Formatter):
@@ -19,9 +21,19 @@ class _JsonFormatter(logging.Formatter):
         return json.dumps(entry)
 
 
-def create_logger(level: str) -> logging.Logger:
+def create_logger(level: str, log_dir: str | None = None) -> logging.Logger:
+    """Structured events on standard error, and in a size-rotated file when ``log_dir`` is set."""
+
     logger = logging.Logger("quantcore", level)
-    handler = logging.StreamHandler()
-    handler.setFormatter(_JsonFormatter())
-    logger.addHandler(handler)
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if log_dir:
+        Path(log_dir).mkdir(parents=True, exist_ok=True)
+        handlers.append(
+            RotatingFileHandler(
+                Path(log_dir) / "quantcore.log", maxBytes=5_000_000, backupCount=5, encoding="utf-8"
+            )
+        )
+    for handler in handlers:
+        handler.setFormatter(_JsonFormatter())
+        logger.addHandler(handler)
     return logger

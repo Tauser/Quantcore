@@ -13,6 +13,7 @@ from typing import Literal
 
 from quantcore.news.contracts import Item, SourceSpec
 from quantcore.news.dedup import is_correction
+from quantcore.storage import apply_durability, connect_read_only
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
@@ -39,10 +40,13 @@ def _iso(moment: datetime) -> str:
 
 
 class NewsStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, read_only: bool = False) -> None:
+        if read_only:
+            self._db = connect_read_only(path)
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, isolation_level=None, timeout=30)
-        self._db.execute("PRAGMA journal_mode=WAL")
+        apply_durability(self._db)
         self._db.executescript(SCHEMA)
 
     def close(self) -> None:

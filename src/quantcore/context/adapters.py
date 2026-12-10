@@ -38,6 +38,7 @@ MACRO_SIGN: Mapping[str, int] = {
     "unemployment-rate": 0,
     "wti-crude": 0,
 }
+LOOKBACK = timedelta(days=500)  # two latest periods of a quarterly series fit
 FAILURE_TYPES = frozenset({"insolvency", "exchange_failure", "protocol_failure"})
 MACRO_RULE = (
     "sign of the latest known change of the level times a declared convention (unvalidated); "
@@ -62,7 +63,8 @@ def macro_evidence(store: MacroStore, as_of: datetime) -> tuple[list[Evidence], 
     missing: list[str] = []
     for dataset_id, sign in MACRO_SIGN.items():
         spec = BY_ID[dataset_id]
-        known = [r for r in pit_as_of(store.vintages(spec.series_id), as_of) if r.value is not None]
+        recent = store.vintages(spec.series_id, as_of.date() - LOOKBACK)
+        known = [r for r in pit_as_of(recent, as_of) if r.value is not None]
         if len(known) < 2:
             missing.append(dataset_id)
             continue

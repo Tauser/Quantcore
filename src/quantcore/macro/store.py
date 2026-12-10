@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from quantcore.macro.contracts import Observation
+from quantcore.storage import apply_durability, connect_read_only
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS observations (
@@ -47,11 +48,14 @@ def _utc(moment: datetime) -> str:
 
 
 class MacroStore:
-    def __init__(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, path: Path, *, read_only: bool = False) -> None:
         self.path = path
+        if read_only:
+            self._db = connect_read_only(path)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, isolation_level=None, timeout=30)
-        self._db.execute("PRAGMA journal_mode=WAL")
+        apply_durability(self._db)
         self._db.executescript(SCHEMA)
 
     def close(self) -> None:
@@ -111,15 +115,22 @@ class MacroStore:
             raise
         return written, repeated
 
-    def vintages(self, series_id: str) -> list[Observation]:
-        """Every stored (period, vintage) of a series, ordered by period then vintage."""
+    def vintages(self, series_id: str, since: date | None = None) -> list[Observation]:
+        """Every stored (period, vintage) of a series, ordered by period then vintage.
 
+        ``since`` bounds the periods read, so a reader of recent values pays only for them.
+        """
+
+        query = (
+            "SELECT period, value, realtime_start, realtime_end FROM observations "
+            "WHERE series_id = ?"
+        )
+        args: list[str] = [series_id]
+        if since is not None:
+            query += " AND period >= ?"
+            args.append(since.isoformat())
         with closing(self._db.cursor()) as cursor:
-            rows = cursor.execute(
-                "SELECT period, value, realtime_start, realtime_end FROM observations "
-                "WHERE series_id = ? ORDER BY period, realtime_start",
-                (series_id,),
-            ).fetchall()
+            rows = cursor.execute(query + " ORDER BY period, realtime_start", args).fetchall()
         return [
             Observation(
                 series_id=series_id,
