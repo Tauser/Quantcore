@@ -29,6 +29,7 @@ class ApiSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
     token: SecretStr | None = None
+    web_dir: str | None = "web/dist"
     data_dir: str = "data"
     candles_db: str | None = None
     paper_dir: str | None = None

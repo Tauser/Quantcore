@@ -33,6 +33,29 @@ envie ordens. Iniciar: `.\scripts\ops\start.ps1` (ou `python -m quantcore.api --
 | `/metrics` | métricas do processo, alertas (disco, contas paper que pedem atenção) |
 | `/trades`, `/book`, `/derivatives` | `503 dataset_unavailable`: não há dataset persistido/licenciado |
 
+## Painel
+
+`GET /` e `/assets/*` entregam os arquivos compilados de `web/dist` (`QUANTCORE_API_WEB_DIR`). São os
+únicos caminhos sem token, porque o navegador não o envia ao abrir a página; não contêm dados. A
+verificação de loopback vale para eles também.
+
+## Mercado ao vivo (F10.1)
+
+Binance Spot pública, lida sob demanda e mantida só em memória ([ADR 0012](adr/0012-painel-web-e-mercado-ao-vivo.md)).
+Não é registro point-in-time. Símbolo é `BASE-QUOTE`; valores são texto.
+
+| Rota (GET) | Conteúdo |
+| --- | --- |
+| `/market/symbols?quote=&search=&limit=` | pares Spot em negociação (catálogo em memória por 1 h) |
+| `/market/candles/{symbol}/{intervalo}?limit=&before=` | até 1000 velas, com a vela em formação (`final=false`) |
+| `/market/tickers?symbols=A-B,C-D` | variação de 24 h de até 20 pares (cache de 2 s) |
+| `/market/depth/{symbol}?limit=5..100` | livro de ofertas visível agora |
+| `/market/trades/{symbol}?limit=` | até 500 negócios recentes |
+| `/events/market/{symbol}/{intervalo}` | SSE: `candle`, `status` (conectado ou não) e heartbeat |
+
+Erros da fonte: 502 `upstream_unavailable`/`upstream_invalid`, 503 `upstream_throttled`. Os streams
+contam no mesmo teto `MAX_STREAMS`.
+
 ## SSE
 
 `GET /api/v1/events/paper/{conta}?cursor=N&follow=true`. O primeiro evento é `snapshot`; o `id` é a

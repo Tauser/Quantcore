@@ -1,6 +1,6 @@
 # Índice executivo e dependências
 
-A ordem abaixo é a sequência preferencial. O gerente valida o estado real e pula apenas entregas comprovadamente encerradas; não reinicia fases 0/1. O [estado da execução](../execution/STATE.md) registra o escopo autorizado, o progresso e a próxima ação. F10 exige autorização específica. Cada prompt é lido sob demanda. As dependências são gates, não mera ordem de arquivos.
+A ordem abaixo é a sequência preferencial. O gerente valida o estado real e pula apenas entregas comprovadamente encerradas; não reinicia fases 0/1. O [estado da execução](../execution/STATE.md) registra o escopo autorizado, o progresso e a próxima ação. A F10 foi autorizada pelo [ADR 0012](../adr/0012-painel-web-e-mercado-ao-vivo.md). Cada prompt é lido sob demanda. As dependências são gates, não mera ordem de arquivos.
 
 | ID | Incremento | Dependência | Natureza |
 | --- | --- | --- | --- |
@@ -42,7 +42,13 @@ A ordem abaixo é a sequência preferencial. O gerente valida o estado real e pu
 | 09.2 | [Segurança, observabilidade e limites operacionais](prompts/09.2-security-observability.md) | 9.1 | Execução condicionada aos gates |
 | 09.3 | [Persistência, retenção, escala e recuperação](prompts/09.3-storage-production.md) | 9.1–9.2 | Execução condicionada aos gates |
 | 09.4 | [Implantação headless e auditoria final](prompts/09.4-deployment-release.md) | 9.1–9.3 | Execução condicionada aos gates |
-| 10.0 | [Pós-F9 — interface e dispositivos (NÃO AUTORIZADO)](prompts/10.0-opcional-produto.md) | F9 gate e nova autorização explícita | Não autorizado |
+| 10.0 | [Pós-F9 — planejamento original](prompts/10.0-opcional-produto.md) | F9 gate | Substituído pelo ADR 0012 |
+| 10.1 | [Base na API e mercado ao vivo em memória](../adr/0012-painel-web-e-mercado-ao-vivo.md) | F9 gate | Autorizado em 2026-12-10 |
+| 10.2 | Painel: gráfico, tipos, tempos, lista de ativos e grade | 10.1 | Autorizado |
+| 10.3 | Indicadores, desenhos, comparação e replay | 10.2 | Autorizado |
+| 10.4 | Livro, negócios, derivativos, alertas e rastreador | 10.2 | Autorizado |
+| 10.5 | Inteligência, paper e laboratório de estratégias | 10.2 | Autorizado |
+| 10.6 | Acabamento, acessibilidade e gate F10 | 10.3–10.5 | Autorizado |
 
 ## Matriz de cobertura MI
 

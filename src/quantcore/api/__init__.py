@@ -1,7 +1,8 @@
 """FastAPI composition root of the loopback, read-only API."""
 
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -9,6 +10,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse, Response
 
 from quantcore.api.errors import ApiError, ErrorDetail, ErrorResponse
+from quantcore.api.market import build_market_router
 from quantcore.api.metrics import Metrics
 from quantcore.api.routes import HealthResponse, build_router
 from quantcore.api.security import (
@@ -17,9 +19,11 @@ from quantcore.api.security import (
     check_token,
     request_id,
 )
+from quantcore.api.site import SECURITY_HEADERS, load_site
 from quantcore.api.sources import Sources
 from quantcore.api.stream import build_stream_router
 from quantcore.logging import create_logger
+from quantcore.market_data.live_view import LiveMarket
 from quantcore.settings import Settings
 
 _API_PREFIX = "/api/v1"
@@ -40,7 +44,12 @@ def _error_response(
     return JSONResponse(body.model_dump(), status_code=status_code, headers=headers)
 
 
-def create_app(settings: Settings | None = None, *, poll_seconds: float = 1.0) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    poll_seconds: float = 1.0,
+    market: LiveMarket | None = None,
+) -> FastAPI:
     """Build the HTTP app using explicit settings or the process environment."""
 
     config = settings if settings is not None else Settings.from_env()
@@ -49,6 +58,15 @@ def create_app(settings: Settings | None = None, *, poll_seconds: float = 1.0) -
     sources = Sources(config.api)
     metrics = Metrics()
     bucket = TokenBucket(config.api.rate_per_second, config.api.burst)
+    live = market if market is not None else LiveMarket(config.binance, logger)
+    site = load_site(config.api.web_dir)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            await live.close()
 
     app = FastAPI(
         title="QuantCore",
@@ -57,6 +75,7 @@ def create_app(settings: Settings | None = None, *, poll_seconds: float = 1.0) -
         docs_url=None,
         redoc_url=None,
         redirect_slashes=False,
+        lifespan=lifespan,
     )
 
     @app.middleware("http")
@@ -68,6 +87,10 @@ def create_app(settings: Settings | None = None, *, poll_seconds: float = 1.0) -
         try:
             peer = request.client.host if request.client else None
             check_loopback(peer, request.headers.get("host", ""))
+            page = site.get(request.url.path) if request.method in ("GET", "HEAD") else None
+            if page is not None:
+                # The panel's own files, which hold no data: no token and no rate budget.
+                return Response(page[0], media_type=page[1], headers=SECURITY_HEADERS)
             # Authentication first: an unauthenticated caller cannot drain the limit that the
             # real client depends on.
             check_token(request.headers.get("authorization"), token)
@@ -126,6 +149,9 @@ def create_app(settings: Settings | None = None, *, poll_seconds: float = 1.0) -
     app.include_router(
         build_stream_router(sources, metrics, config.api.max_streams, poll_seconds),
         prefix=_API_PREFIX,
+    )
+    app.include_router(
+        build_market_router(live, metrics, config.api.max_streams), prefix=_API_PREFIX
     )
 
     @app.get(f"{_API_PREFIX}/metrics")

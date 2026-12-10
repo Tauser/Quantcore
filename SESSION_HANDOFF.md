@@ -179,3 +179,6 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - F8.5 implementada na `main` local, sem commit: fusão contextual, EH-04, matriz MI e gate F8. Próximo: F9 (09.1 API e Event Engine). [Gate F8](docs/reviews/phase8-integrated.md)
 - F9 implementada na `main` local, sem commit (aguarda aprovação): API, segurança, backup, soak e implantação headless; gate F9 e relatório F0–F9. Depois da publicação a autorização das fases 2 a 9 se encerra. [Gate F9](docs/reviews/phase9-integrated.md)
 - 2026-12-10: F9 publicada na `main` (`bc13265`). A autorização das fases 2 a 9 terminou (ADR 0007): nada novo sem pedido explícito.
+- 2026-12-10: F10 autorizada ([ADR 0012](docs/adr/0012-painel-web-e-mercado-ao-vivo.md)): painel no estilo TradingView.
+  10.1 (mercado ao vivo em memória) e 10.2 (gráfico, tipos, tempos, lista, grade) publicadas na `main` com aprovação. Gate 1.420 testes; `npm test` 5; conferido no navegador com dados públicos.
+  Próximo: 10.3 (indicadores, desenhos, comparação, replay).

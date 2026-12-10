@@ -30,7 +30,7 @@ def frame(event: str, data: object, event_id: int | None = None) -> str:
     return f"{head}event: {event}\ndata: {json.dumps(data, separators=(',', ':'))}\n\n"
 
 
-class _SlotResponse(StreamingResponse):
+class SlotResponse(StreamingResponse):
     """Holds one stream slot for as long as the response runs, however it ends.
 
     The slot is taken here, not by the handler: a client that disconnects before the first
@@ -97,7 +97,7 @@ def build_stream_router(
                     idle = 0.0
                     yield ": heartbeat\n\n"
 
-        return _SlotResponse(
+        return SlotResponse(
             metrics,
             generate(),
             media_type="text/event-stream",

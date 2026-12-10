@@ -13,6 +13,17 @@
 
 Sem serviço do Windows e sem container. Linux e ARM64 **não** foram validados.
 
+## Painel web (F10)
+
+Requer Node.js 22 ou mais novo só para compilar. `install.ps1` compila `web/dist`; a API o serve em
+`http://127.0.0.1:8000/` (o painel pede o token de `.env`). Depois de recompilar, reinicie a API.
+
+```powershell
+cd web; npm ci; npm test; npm run build
+```
+
+Para desenvolver, `npm run dev` abre em `127.0.0.1:5173` e repassa `/api` para a API na porta 8000.
+
 ## Backup
 
 Lista fechada: lojas de macro, notícias e on-chain e o registry. **Nunca** entram dados de mercado

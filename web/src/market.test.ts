@@ -1,0 +1,49 @@
+// Synthetic values only. Run with `npm test` (Node strips the types).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { decimalsOf, heikinAshi, mergeBars, parseEvents, toBar } from "./market.ts";
+
+const bar = (time: number, close: number) => ({
+  time,
+  open: 10,
+  high: 14,
+  low: 8,
+  close,
+  volume: 1,
+});
+
+test("merge keeps one bar per opening, the newer reading winning, in order", () => {
+  const merged = mergeBars([bar(60, 1), bar(120, 2)], [bar(0, 3), bar(120, 4)]);
+  assert.deepEqual(
+    merged.map((b) => [b.time, b.close]),
+    [
+      [0, 3],
+      [60, 1],
+      [120, 4],
+    ],
+  );
+});
+
+test("heikin ashi follows its recurrence", () => {
+  const [first, second] = heikinAshi([bar(0, 12), bar(60, 12)]);
+  assert.equal(first.open, 11);
+  assert.equal(first.close, 11);
+  assert.equal(second.open, 11);
+});
+
+test("wire candles become numbers at their UTC second", () => {
+  const wire = { open_at: "1970-01-01T00:01:00+00:00", open: "1.5", high: "2", low: "1" };
+  assert.equal(toBar({ ...wire, close: "1.75", volume: "3" }).time, 60);
+});
+
+test("price decimals ignore trailing zeros", () => {
+  assert.equal(decimalsOf("0.01230000"), 4);
+  assert.equal(decimalsOf("67000.00000000"), 2);
+});
+
+test("events are parsed only when complete and heartbeats are ignored", () => {
+  const parsed = parseEvents(': heartbeat\n\nevent: candle\ndata: {"a":1}\n\nevent: sta');
+  assert.deepEqual(parsed.events, [{ event: "candle", data: '{"a":1}' }]);
+  assert.equal(parsed.rest, "event: sta");
+});
