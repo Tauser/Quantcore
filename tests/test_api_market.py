@@ -41,7 +41,7 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-def _row(opening: int) -> list[Any]:
+def _row(opening: int, step: int = MINUTE) -> list[Any]:
     return [
         opening,
         "100.10",
@@ -49,7 +49,7 @@ def _row(opening: int) -> list[Any]:
         "99",
         "100.5",
         "2.5",
-        opening + MINUTE - 1,
+        opening + step - 1,
         "250",
         3,
         "1",
@@ -105,7 +105,8 @@ def exchange(seen: list[httpx.Request], status: int = 200) -> httpx.MockTranspor
             return httpx.Response(200, json={"symbols": [symbol]})
         if path.endswith("klines"):
             start, end = int(params["startTime"]), int(params["endTime"])
-            rows = [_row(t) for t in range(start, end + 1, MINUTE)]
+            step = SpotInterval.parse(params["interval"]).duration_ms
+            rows = [_row(t, step) for t in range(start, end + 1, step)]
             return httpx.Response(200, json=rows[: int(params["limit"])])
         if path.endswith("24hr"):
             assert json.loads(params.get("symbols", '["BTCUSDT"]')) == ["BTCUSDT"]
@@ -392,3 +393,12 @@ async def test_a_pair_without_a_perpetual_is_not_found() -> None:
     with pytest.raises(NoPerpetual):
         await market.futures.summary("XXXUSDT")
     await market.close()
+
+
+async def test_regimes_use_the_research_classifiers_and_the_calendar_is_versioned() -> None:
+    async with client(make_market([])) as http:
+        body = (await http.get("/api/v1/market/regimes/BTC-USDT")).json()
+        calendar = (await http.get("/api/v1/calendar")).json()
+    assert [t["timeframe"] for t in body["timeframes"]] == ["15m", "1h", "4h", "1d"]
+    assert "not a forecast" in body["note"]
+    assert {e["exchange"] for e in calendar["exchanges"]} and calendar["crypto_sessions"]

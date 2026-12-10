@@ -92,6 +92,32 @@ footer { padding: 4px 10px; border-top: 1px solid var(--line); opacity: 0.7; }
 .badge { margin-left: 4px; padding: 0 5px; border-radius: 8px; background: #ff9800; color: #000; }
 .note { opacity: 0.7; }
 
+.chart-tools { display: contents; }
+.hidden { display: none; }
+.page {
+  overflow: auto;
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  min-height: 0;
+}
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { font-size: 14px; margin: 0 0 8px; }
+.card h3 { font-size: 12px; margin: 8px 0 4px; }
+.card table { width: 100%; border-collapse: collapse; }
+.card th, .card td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); font-weight: normal; }
+.card thead th { opacity: 0.7; }
+.card ul { margin: 0; padding-left: 16px; max-height: 320px; overflow: auto; }
+.card li small { display: block; opacity: 0.7; }
+.card a { color: var(--accent); }
+.card dl { display: grid; grid-template-columns: auto auto; gap: 4px 8px; margin: 0; }
+.card dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.card .pair { display: contents; }
+
 @media (max-width: 800px) {
   main { grid-template-columns: 1fr; grid-template-rows: auto 65vh auto; overflow: auto; }
   .tools { flex-direction: row; flex-wrap: wrap; border-right: 0; }

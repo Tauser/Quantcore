@@ -5,6 +5,7 @@ import { Chart, type ChartKind, type Tool } from "./Chart.tsx";
 import type { Drawing } from "./drawings.ts";
 import { decimalsOf, type PriceAlert } from "./market.ts";
 import type { Indicator } from "./overlays.ts";
+import { IntelligencePage, LabPage, PaperPage } from "./pages.tsx";
 import { AlertsPanel, DerivativesPanel, FlowPanel, ScreenerPanel, useAlerts } from "./panels.tsx";
 
 const INTERVALS = ["1s", "1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
@@ -25,6 +26,13 @@ const TABS = [
   ["alerts", "Alertas"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+const VIEWS = [
+  ["chart", "Gráfico"],
+  ["intel", "Inteligência"],
+  ["paper", "Paper"],
+  ["lab", "Laboratório"],
+] as const;
+type View = (typeof VIEWS)[number][0];
 const COMPARE_MAX = 3;
 const TOOLS: [Tool, string, string][] = [
   ["cursor", "↖", "Cursor"],
@@ -194,6 +202,7 @@ function Panel() {
   const [tab, setTab] = usePreference<Tab>("tab", "watch");
   const [alerts, setAlerts] = usePreference<PriceAlert[]>("alerts", []);
   useAlerts(alerts, setAlerts);
+  const [view, setView] = usePreference<View>("view", "chart");
 
   const current = Math.min(active, count - 1);
   const cell = cells[current];
@@ -250,6 +259,13 @@ function Panel() {
     <div className="app">
       <header>
         <strong>QuantCore</strong>
+        <nav aria-label="Telas">
+          {VIEWS.map(([value, label]) => (
+            <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>
+              {label}
+            </button>
+          ))}
+        </nav>
         <form onSubmit={choose}>
           <input
             list="symbols"
@@ -264,6 +280,8 @@ function Panel() {
             ))}
           </datalist>
         </form>
+        <button onClick={() => setDark(!dark)}>{dark ? "Tema claro" : "Tema escuro"}</button>
+        <div className={view === "chart" ? "chart-tools" : "hidden"}>
         <nav aria-label="Tempo gráfico">
           {INTERVALS.map((i) => (
             <button key={i} aria-pressed={cell.interval === i} onClick={() => change({ interval: i })}>
@@ -289,7 +307,6 @@ function Panel() {
             </button>
           ))}
         </nav>
-        <button onClick={() => setDark(!dark)}>{dark ? "Tema claro" : "Tema escuro"}</button>
         <select value="" onChange={(e) => add(e.target.value)} aria-label="Adicionar indicador">
           <option value="">+ Indicador</option>
           {listed.map((i) => (
@@ -322,7 +339,12 @@ function Panel() {
             </button>
           </span>
         ))}
+        </div>
       </header>
+      {view === "intel" && <IntelligencePage symbol={cell.symbol} />}
+      {view === "paper" && <PaperPage />}
+      {view === "lab" && <LabPage />}
+      {view === "chart" && (
       <main>
         <nav className="tools" aria-label="Ferramentas de desenho">
           {TOOLS.map(([value, icon, label]) => (
@@ -392,6 +414,7 @@ function Panel() {
           )}
         </aside>
       </main>
+      )}
       <footer>
         Dados públicos da Binance (Spot e USD-M), só em memória. Somente leitura: nenhuma ordem é enviada.
         Nenhuma estratégia está aprovada.

@@ -187,3 +187,6 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - 2026-12-10: 10.4 publicada na `main` com aprovação: livro e negócios ao vivo,
   derivativos USD-M e liquidações (só observação), rastreador e alertas. Próximo: 10.5 (inteligência,
   paper e laboratório).
+- 2026-12-10: 10.5 publicada na `main` com aprovação: telas de inteligência
+  (regimes ao vivo, contexto, rede, calendário, macro, notícias), paper e laboratório. Próximo: 10.6
+  (acabamento, acessibilidade, revisão independente e gate F10).

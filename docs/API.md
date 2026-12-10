@@ -57,6 +57,8 @@ Não é registro point-in-time. Símbolo é `BASE-QUOTE`; valores são texto.
 | `/market/derivatives/{symbol}` | marcação, índice, funding, open interest e long/short do perpétuo USD-M (cache de 10 s; só observação, ADR 0008) |
 | `/events/flow/{symbol}` | SSE: `book` (20 níveis, 1 por segundo), `trade` (negócios agregados) e `status` |
 | `/events/liquidations/{symbol}` | SSE: `liquidation` publicadas pela corretora (parciais) e `status` |
+| `/market/regimes/{symbol}` | classificadores da F3 em 15m, 1h, 4h e 1d (descritivo; não é sinal) |
+| `/calendar` | status e próximas sessões de NYSE e TSE e sessões cripto convencionadas |
 | `/events/market/{symbol}/{intervalo}` | SSE: `candle`, `status` (conectado ou não) e heartbeat |
 
 Os indicadores usam o mesmo motor versionado da pesquisa, mas sobre velas lidas na hora: servem à

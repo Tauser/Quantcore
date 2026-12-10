@@ -9,7 +9,9 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - **10.3** `implemented`, publicada na `main`: indicadores (43, smoke real em 1m e 1h), desenhos, comparação e
   replay.
 - **10.4** `implemented`, publicada na `main`: livro/negócios, derivativos, liquidações, rastreador e alertas; smoke
-  real (só contagens). Próximo: 10.5.
+  real (só contagens).
+- **10.5** `implemented`, publicada na `main`: inteligência (regimes, contexto, rede, calendário, macro, notícias),
+  paper e laboratório. Próximo: 10.6.
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
 - **Baseline Git** `codex/market-microstructure` em `452a0f2` e `main` em
