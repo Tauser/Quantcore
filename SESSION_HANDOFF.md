@@ -178,3 +178,4 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
 - F8.4 implementada na `main` local, sem commit: `quantcore.ai` (relatórios validados, offline). Próximo: 08.5 (fusão contextual e estudos ampliados). [Checkpoint](docs/reviews/phase8.4-ai-intelligence.md)
 - F8.5 implementada na `main` local, sem commit: fusão contextual, EH-04, matriz MI e gate F8. Próximo: F9 (09.1 API e Event Engine). [Gate F8](docs/reviews/phase8-integrated.md)
 - F9 implementada na `main` local, sem commit (aguarda aprovação): API, segurança, backup, soak e implantação headless; gate F9 e relatório F0–F9. Depois da publicação a autorização das fases 2 a 9 se encerra. [Gate F9](docs/reviews/phase9-integrated.md)
+- 2026-12-10: F9 publicada na `main` (`bc13265`). A autorização das fases 2 a 9 terminou (ADR 0007): nada novo sem pedido explícito.
