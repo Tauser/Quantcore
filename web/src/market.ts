@@ -77,3 +77,13 @@ export function parseEvents(buffer: string): {
   }
   return { events, rest };
 }
+
+export type PriceAlert = {
+  symbol: string;
+  above: boolean;
+  price: number;
+  firedAt?: string;
+};
+
+export const crossed = (alert: PriceAlert, last: number): boolean =>
+  alert.above ? last >= alert.price : last <= alert.price;

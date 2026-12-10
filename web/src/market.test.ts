@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { distanceToSegment, logicalOf, timeOf } from "./drawings.ts";
-import { decimalsOf, heikinAshi, mergeBars, parseEvents, toBar } from "./market.ts";
+import { crossed, decimalsOf, heikinAshi, mergeBars, parseEvents, toBar } from "./market.ts";
 
 const bar = (time: number, close: number) => ({
   time,
@@ -57,4 +57,10 @@ test("drawing points keep their time between bars and outside the data", () => {
   assert.equal(timeOf(times, -1), -60);
   assert.equal(distanceToSegment(5, 3, 0, 0, 10, 0), 3);
   assert.equal(distanceToSegment(13, 4, 0, 0, 10, 0), 5);
+});
+
+test("a price alert fires on reaching its level from its own side", () => {
+  assert.equal(crossed({ symbol: "A-B", above: true, price: 10 }, 10), true);
+  assert.equal(crossed({ symbol: "A-B", above: true, price: 10 }, 9.9), false);
+  assert.equal(crossed({ symbol: "A-B", above: false, price: 10 }, 9.9), true);
 });

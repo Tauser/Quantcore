@@ -30,6 +30,8 @@ from quantcore.market_data.binance import (
     SpotInterval,
     SpotSymbol,
 )
+from quantcore.market_data.futures_view import Connector as FuturesConnector
+from quantcore.market_data.futures_view import FuturesView
 from quantcore.market_data.websocket import (
     STREAM_URL,
     KlineStream,
@@ -46,6 +48,7 @@ MAX_WATCHLIST = 20  # the cheapest request-weight band of the 24 h ticker
 DEPTH_LIMITS = (5, 10, 20, 50, 100)
 MAX_TRADES = 500
 SYMBOLS_TTL = 3600.0
+SCREENER_TTL = 60.0  # the all-symbols ticker costs 80 weight
 TICKER_TTL = 2.0
 
 
@@ -84,7 +87,16 @@ class PublicTrade(_Wire):
     buyer_is_maker: bool = Field(alias="isBuyerMaker")
 
 
+class _Aggregate(_Wire):
+    time_ms: int = Field(alias="T", ge=0)
+    price: PositivePrice = Field(alias="p")
+    quantity: NonnegativeVolume = Field(alias="q")
+    buyer_is_maker: bool = Field(alias="m")
+
+
+_AGGREGATE = TypeAdapter(_Aggregate)
 _TICKERS = TypeAdapter(list[Ticker])
+_ROWS = TypeAdapter(list[dict[str, object]])
 _TRADES = TypeAdapter(list[PublicTrade])
 
 
@@ -136,6 +148,20 @@ class LiveCandle:
     final: bool
 
 
+@dataclass(frozen=True, slots=True)
+class BookView:
+    bids: list[list[str]]
+    asks: list[list[str]]
+
+
+@dataclass(frozen=True, slots=True)
+class AggressorTrade:
+    at: datetime
+    price: str
+    quantity: str
+    buyer_is_maker: bool  # true: the aggressor sold
+
+
 class LiveMarket:
     def __init__(
         self,
@@ -147,6 +173,7 @@ class LiveMarket:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         reconnect_delay: float = 2.0,
         receive_timeout: float = 60.0,
+        futures_connector: FuturesConnector | None = None,
     ) -> None:
         self._client = _ViewClient(settings, logger, transport=transport)
         self._connect = connector
@@ -157,9 +184,18 @@ class LiveMarket:
         self._symbols_at = 0.0
         self._symbols_lock = asyncio.Lock()
         self._tickers: dict[tuple[str, ...], tuple[float, tuple[Ticker, ...]]] = {}
+        self._board: tuple[float, tuple[Ticker, ...]] | None = None
+        self._board_lock = asyncio.Lock()
+        options: dict[str, FuturesConnector] = (
+            {} if futures_connector is None else {"connector": futures_connector}
+        )
+        self.futures = FuturesView(
+            settings, logger, transport=transport, reconnect_delay=reconnect_delay, **options
+        )
 
     async def close(self) -> None:
         await self._client.__aexit__(None, None, None)
+        await self.futures.close()
 
     async def symbols(self) -> dict[str, SpotSymbol]:
         """Trading Spot symbols keyed by ``BASE/QUOTE``."""
@@ -223,6 +259,25 @@ class LiveMarket:
         self._tickers[names] = (monotonic(), rows)
         return rows
 
+    async def board(self) -> tuple[Ticker, ...]:
+        """The 24 h ticker of every listed symbol, for the screener."""
+
+        async with self._board_lock:
+            if self._board is None or monotonic() - self._board[0] > SCREENER_TTL:
+                payload, _ = await self._client.public(TICKER_RESOURCE, {}, weight=80)
+                try:
+                    raw = _ROWS.validate_python(payload)
+                except ValidationError:
+                    raise BinanceDataError("invalid Binance ticker payload") from None
+                rows = []
+                for row in raw:
+                    try:
+                        rows.append(Ticker.model_validate(row))
+                    except ValidationError:
+                        continue  # delisted symbols report zero prices
+                self._board = (monotonic(), tuple(rows))
+        return self._board[1]
+
     async def depth(self, symbol: SpotSymbol, *, limit: int) -> tuple[Depth, datetime]:
         if limit not in DEPTH_LIMITS:
             raise ValueError("unsupported depth limit")
@@ -244,6 +299,32 @@ class LiveMarket:
             return tuple(_TRADES.validate_python(payload))
         except ValidationError:
             raise BinanceDataError("invalid Binance trades payload") from None
+
+    async def flow(self, symbol: SpotSymbol) -> AsyncIterator[Status | BookView | AggressorTrade]:
+        """The top of the book once a second and every aggregated trade."""
+
+        lower = symbol.source_symbol.lower()
+        book, tape = f"{lower}@depth20", f"{lower}@aggTrade"
+        while True:
+            try:
+                async with self._connect() as socket:
+                    await socket.send(
+                        json.dumps({"method": "SUBSCRIBE", "params": [book, tape], "id": 1})
+                    )
+                    while True:
+                        async with asyncio.timeout(self._timeout):
+                            message = await socket.recv()
+                        payload = decode_frame(message)
+                        if isinstance(payload, dict) and ("id" in payload or "code" in payload):
+                            if payload != {"result": None, "id": 1}:
+                                raise BinanceDataError("subscription refused")
+                            yield Status(True)
+                            continue
+                        yield _flow_event(payload, book, tape)
+            except BinanceError, WebSocketException, OSError, TimeoutError:
+                pass
+            yield Status(False)
+            await asyncio.sleep(self._delay)
 
     async def stream(
         self, symbol: SpotSymbol, interval: SpotInterval
@@ -287,3 +368,25 @@ class LiveMarket:
                 pass
             yield Status(False)
             await asyncio.sleep(self._delay)
+
+
+def _flow_event(payload: object, book: str, tape: str) -> BookView | AggressorTrade:
+    try:
+        assert isinstance(payload, dict)
+        data = payload["data"]
+        if payload["stream"] == book:
+            depth = Depth.model_validate(data)
+            return BookView(
+                [[str(p), str(q)] for p, q in depth.bids],
+                [[str(p), str(q)] for p, q in depth.asks],
+            )
+        assert payload["stream"] == tape and data["e"] == "aggTrade"
+        trade = _AGGREGATE.validate_python(data)
+        return AggressorTrade(
+            EPOCH + MILLISECOND * trade.time_ms,
+            str(trade.price),
+            str(trade.quantity),
+            trade.buyer_is_maker,
+        )
+    except AssertionError, KeyError, TypeError, OverflowError, ValidationError:
+        raise BinanceDataError("invalid Binance flow payload") from None

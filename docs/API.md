@@ -53,12 +53,17 @@ Não é registro point-in-time. Símbolo é `BASE-QUOTE`; valores são texto.
 | `/market/trades/{symbol}?limit=` | até 500 negócios recentes |
 | `/market/indicators` | catálogo dos indicadores para a tela (fórmula, parâmetros, sobreposto ou painel) |
 | `/market/indicators/{symbol}/{intervalo}/{nome}?p=chave:valor&limit=` | valores do motor da F2 sobre as velas finais (padrão 700, até 1000) |
+| `/market/screener?quote=&sort=gainers|losers|volume&min_volume=&limit=` | variação de 24 h de todos os pares (cache de 60 s) |
+| `/market/derivatives/{symbol}` | marcação, índice, funding, open interest e long/short do perpétuo USD-M (cache de 10 s; só observação, ADR 0008) |
+| `/events/flow/{symbol}` | SSE: `book` (20 níveis, 1 por segundo), `trade` (negócios agregados) e `status` |
+| `/events/liquidations/{symbol}` | SSE: `liquidation` publicadas pela corretora (parciais) e `status` |
 | `/events/market/{symbol}/{intervalo}` | SSE: `candle`, `status` (conectado ou não) e heartbeat |
 
 Os indicadores usam o mesmo motor versionado da pesquisa, mas sobre velas lidas na hora: servem à
 tela e não são evidência point-in-time. A volatilidade anualizada usa 365 dias (mercado 24/7). A
 `anchored_vwap` fica de fora porque a tela ainda não escolhe a âncora. O Ichimoku aparece sem
-deslocamento das linhas. O painel guarda no navegador só preferências e os desenhos do usuário.
+deslocamento das linhas. O painel guarda no navegador só preferências, desenhos e alertas de preço do usuário; os alertas só são
+verificados com o painel aberto.
 
 Erros da fonte: 502 `upstream_unavailable`/`upstream_invalid`, 503 `upstream_throttled`. Os streams
 contam no mesmo teto `MAX_STREAMS`.

@@ -18,7 +18,14 @@ from quantcore.api import create_app
 from quantcore.api.market import build_market_router
 from quantcore.api.metrics import Metrics
 from quantcore.market_data.binance import SpotInterval
-from quantcore.market_data.live_view import LiveCandle, LiveMarket, Status
+from quantcore.market_data.futures_view import Liquidation, NoPerpetual
+from quantcore.market_data.live_view import (
+    AggressorTrade,
+    BookView,
+    LiveCandle,
+    LiveMarket,
+    Status,
+)
 from quantcore.settings import ApiSettings, BinanceSettings, Settings
 
 pytestmark = [pytest.mark.anyio, pytest.mark.synthetic]
@@ -51,12 +58,42 @@ def _row(opening: int) -> list[Any]:
     ]
 
 
+def _futures(path: str, params: httpx.QueryParams) -> httpx.Response:
+    if params["symbol"] != "BTCUSDT":
+        return httpx.Response(400, json={"code": -1121})
+    if path.endswith("premiumIndex"):
+        premium = {
+            "symbol": "BTCUSDT",
+            "markPrice": "100.4",
+            "indexPrice": "100.3",
+            "lastFundingRate": "-0.0001",
+            "nextFundingTime": OPEN_MS,
+        }
+        return httpx.Response(200, json=premium)
+    if path.endswith("/openInterest"):
+        return httpx.Response(200, json={"openInterest": "12.5"})
+    if path.endswith("openInterestHist"):
+        point = {"timestamp": OPEN_MS, "sumOpenInterest": "12", "sumOpenInterestValue": "1200"}
+        return httpx.Response(200, json=[point])
+    if path.endswith("fundingRate"):
+        return httpx.Response(200, json=[{"fundingTime": OPEN_MS, "fundingRate": "0.0001"}])
+    ratio = {
+        "timestamp": OPEN_MS,
+        "longShortRatio": "1.5",
+        "longAccount": "0.6",
+        "shortAccount": "0.4",
+    }
+    return httpx.Response(200, json=[ratio])
+
+
 def exchange(seen: list[httpx.Request], status: int = 200) -> httpx.MockTransport:
     def handle(request: httpx.Request) -> httpx.Response:
         seen.append(request)
         if status != 200:
             return httpx.Response(status, json={"msg": "synthetic-upstream-body"})
         path, params = request.url.path, request.url.params
+        if request.url.host == "fapi.binance.com":
+            return _futures(path, params)
         if path.endswith("exchangeInfo"):
             symbol = {
                 "symbol": "BTCUSDT",
@@ -71,7 +108,7 @@ def exchange(seen: list[httpx.Request], status: int = 200) -> httpx.MockTranspor
             rows = [_row(t) for t in range(start, end + 1, MINUTE)]
             return httpx.Response(200, json=rows[: int(params["limit"])])
         if path.endswith("24hr"):
-            assert json.loads(params["symbols"]) == ["BTCUSDT"]
+            assert json.loads(params.get("symbols", '["BTCUSDT"]')) == ["BTCUSDT"]
             ticker = {
                 "symbol": "BTCUSDT",
                 "lastPrice": "100.5",
@@ -299,3 +336,59 @@ async def test_indicators_come_from_the_research_engine_over_final_candles_only(
             ("nope", 404),
         ):
             assert (await http.get(f"{path}/{query}")).status_code == status, query
+
+
+async def test_derivatives_and_screener_are_observations_with_exact_text() -> None:
+    seen: list[httpx.Request] = []
+    async with client(make_market(seen)) as http:
+        first = (await http.get("/api/v1/market/derivatives/BTC-USDT")).json()
+        await http.get("/api/v1/market/derivatives/BTC-USDT")
+        board = (await http.get("/api/v1/market/screener?sort=losers")).json()
+        none = (await http.get("/api/v1/market/screener?min_volume=100000")).json()
+    assert first["funding_rate"] == "-0.0001" and first["open_interest"] == "12.5"
+    assert first["long_short"][0]["long"] == "0.6" and "ADR 0008" in first["note"]
+    assert sum(r.url.host == "fapi.binance.com" for r in seen) == 5  # the second was cached
+    assert [row["symbol"] for row in board["items"]] == ["BTC-USDT"] and none["items"] == []
+
+
+async def test_the_flow_and_liquidation_streams_parse_the_wire() -> None:
+    depth = {"lastUpdateId": 1, "bids": [["100", "1"]], "asks": [["101", "2"]]}
+    trade = {"e": "aggTrade", "T": OPEN_MS, "p": "100", "q": "0.5", "m": True, "s": "BTCUSDT"}
+    socket = _Socket(
+        [
+            '{"result":null,"id":1}',
+            json.dumps({"stream": "btcusdt@depth20", "data": depth}),
+            json.dumps({"stream": "btcusdt@aggTrade", "data": trade}),
+        ]
+    )
+    order = {"s": "BTCUSDT", "S": "SELL", "ap": "99.5", "z": "2", "T": OPEN_MS}
+    forced = _Socket(
+        [json.dumps({"stream": "btcusdt@forceOrder", "data": {"e": "forceOrder", "o": order}})]
+    )
+    urls: list[str] = []
+
+    def futures_connector(url: str) -> Any:
+        urls.append(url)
+        return _connector(forced)()
+
+    market = make_market([], connector=_connector(socket), futures_connector=futures_connector)
+    flow = market.flow(await market.symbol("BTC/USDT"))
+    assert await anext(flow) == Status(True)
+    assert await anext(flow) == BookView([["100", "1"]], [["101", "2"]])
+    sale = await anext(flow)
+    assert isinstance(sale, AggressorTrade) and sale.buyer_is_maker and sale.quantity == "0.5"
+    liquidations = market.futures.liquidations("BTCUSDT")
+    assert await anext(liquidations) is True
+    event = await anext(liquidations)
+    assert isinstance(event, Liquidation) and (event.side, event.price) == ("SELL", "99.5")
+    assert urls == ["wss://fstream.binance.com/market/stream?streams=btcusdt@forceOrder"]
+    await flow.aclose()  # type: ignore[attr-defined]
+    await liquidations.aclose()  # type: ignore[attr-defined]
+    await market.close()
+
+
+async def test_a_pair_without_a_perpetual_is_not_found() -> None:
+    market = make_market([])
+    with pytest.raises(NoPerpetual):
+        await market.futures.summary("XXXUSDT")
+    await market.close()

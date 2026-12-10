@@ -7,7 +7,9 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   e build do painel; smoke real Binance Spot (só contagens) e conferência no navegador. Sem revisão
   independente ainda; o gate F10 é na 10.6.
 - **10.3** `implemented`, publicada na `main`: indicadores (43, smoke real em 1m e 1h), desenhos, comparação e
-  replay. Próximo: 10.4.
+  replay.
+- **10.4** `implemented`, publicada na `main`: livro/negócios, derivativos, liquidações, rastreador e alertas; smoke
+  real (só contagens). Próximo: 10.5.
 - **Autorização** Fases 2 a 9 em sequência, dentro dos limites do
   [ADR 0007](../adr/0007-governanca-e-execucao.md).
 - **Baseline Git** `codex/market-microstructure` em `452a0f2` e `main` em

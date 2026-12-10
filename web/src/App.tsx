@@ -3,8 +3,9 @@ import { type FormEvent, useEffect, useState } from "react";
 import { get, setToken } from "./api.ts";
 import { Chart, type ChartKind, type Tool } from "./Chart.tsx";
 import type { Drawing } from "./drawings.ts";
-import { decimalsOf } from "./market.ts";
+import { decimalsOf, type PriceAlert } from "./market.ts";
 import type { Indicator } from "./overlays.ts";
+import { AlertsPanel, DerivativesPanel, FlowPanel, ScreenerPanel, useAlerts } from "./panels.tsx";
 
 const INTERVALS = ["1s", "1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
 const KINDS: [ChartKind, string][] = [
@@ -16,6 +17,14 @@ const KINDS: [ChartKind, string][] = [
 ];
 const WATCHLIST_MAX = 20;
 const INDICATORS_MAX = 8;
+const TABS = [
+  ["watch", "Ativos"],
+  ["flow", "Livro"],
+  ["derivatives", "Derivativos"],
+  ["screener", "Rastreador"],
+  ["alerts", "Alertas"],
+] as const;
+type Tab = (typeof TABS)[number][0];
 const COMPARE_MAX = 3;
 const TOOLS: [Tool, string, string][] = [
   ["cursor", "↖", "Cursor"],
@@ -104,7 +113,7 @@ function Watchlist(props: {
   }, [wanted]);
 
   return (
-    <aside className="watchlist">
+    <div>
       <h2>Lista de ativos</h2>
       {failed && <p className="warn">Cotações indisponíveis; mostrando a última leitura.</p>}
       <ul>
@@ -127,7 +136,7 @@ function Watchlist(props: {
           );
         })}
       </ul>
-    </aside>
+    </div>
   );
 }
 
@@ -182,6 +191,9 @@ function Panel() {
   const [tool, setTool] = useState<Tool>("cursor");
   const [replay, setReplay] = useState(false);
   const [listed, setListed] = useState<Listed[]>([]);
+  const [tab, setTab] = usePreference<Tab>("tab", "watch");
+  const [alerts, setAlerts] = usePreference<PriceAlert[]>("alerts", []);
+  useAlerts(alerts, setAlerts);
 
   const current = Math.min(active, count - 1);
   const cell = cells[current];
@@ -220,12 +232,17 @@ function Panel() {
     setVersus("");
   };
 
+  const show = (symbol: string) => {
+    change({ symbol });
+    if (!watch.includes(symbol) && watch.length < WATCHLIST_MAX) setWatch([...watch, symbol]);
+  };
+  const fired = alerts.filter((a) => a.firedAt).length;
+
   const choose = (event: FormEvent) => {
     event.preventDefault();
     const found = find(search);
     if (!found) return;
-    change({ symbol: found });
-    if (!watch.includes(found) && watch.length < WATCHLIST_MAX) setWatch([...watch, found]);
+    show(found);
     setSearch("");
   };
 
@@ -350,15 +367,33 @@ function Panel() {
             </div>
           ))}
         </section>
-        <Watchlist
-          symbols={watch}
-          active={cell.symbol}
-          onSelect={(symbol) => change({ symbol })}
-          onRemove={(symbol) => setWatch(watch.filter((s) => s !== symbol))}
-        />
+        <aside className="side">
+          <nav aria-label="Painéis">
+            {TABS.map(([value, label]) => (
+              <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>
+                {label}
+                {value === "alerts" && fired > 0 && <span className="badge">{fired}</span>}
+              </button>
+            ))}
+          </nav>
+          {tab === "watch" && (
+            <Watchlist
+              symbols={watch}
+              active={cell.symbol}
+              onSelect={(symbol) => change({ symbol })}
+              onRemove={(symbol) => setWatch(watch.filter((s) => s !== symbol))}
+            />
+          )}
+          {tab === "flow" && <FlowPanel symbol={cell.symbol} />}
+          {tab === "derivatives" && <DerivativesPanel symbol={cell.symbol} />}
+          {tab === "screener" && <ScreenerPanel onSelect={show} />}
+          {tab === "alerts" && (
+            <AlertsPanel symbol={cell.symbol} alerts={alerts} onChange={setAlerts} />
+          )}
+        </aside>
       </main>
       <footer>
-        Dados públicos da Binance Spot, só em memória. Somente leitura: nenhuma ordem é enviada.
+        Dados públicos da Binance (Spot e USD-M), só em memória. Somente leitura: nenhuma ordem é enviada.
         Nenhuma estratégia está aprovada.
       </footer>
     </div>

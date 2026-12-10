@@ -184,3 +184,6 @@ Atualizado em 2026-12-08 (America/Sao_Paulo).
   Próximo: 10.3 (indicadores, desenhos, comparação, replay).
 - 2026-12-10: 10.3 publicada na `main` com aprovação: 43 indicadores, desenhos,
   comparação e replay. Próximo: 10.4 (livro, negócios, derivativos, alertas, rastreador).
+- 2026-12-10: 10.4 publicada na `main` com aprovação: livro e negócios ao vivo,
+  derivativos USD-M e liquidações (só observação), rastreador e alertas. Próximo: 10.5 (inteligência,
+  paper e laboratório).
